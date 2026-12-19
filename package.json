@@ -1,0 +1,39 @@
+{
+  "name": "soul-float",
+  "private": true,
+  "version": "0.1.0",
+  "description": "桌面右侧贴边快捷条：常用快捷键、窗口动作与 Agent 会话一键直达",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aeeo/soul-float.git"
+  },
+  "homepage": "https://github.com/aeeo/soul-float#readme",
+  "bugs": {
+    "url": "https://github.com/aeeo/soul-float/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "smoke": "node scripts/smoke.mjs",
+    "gui:check": "node scripts/gui-check.mjs",
+    "e2e": "node scripts/e2e-agents.mjs",
+    "mcp:check": "node scripts/mcp-check.mjs",
+    "wiring:check": "node scripts/wiring-check.mjs",
+    "mcp": "node mcp/server.mjs",
+    "mcp:list": "node mcp/server.mjs --list",
+    "app:install": "node scripts/install.mjs",
+    "package": "bash scripts/package.sh"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "playwright-core": "1.56.1"
+  }
+}

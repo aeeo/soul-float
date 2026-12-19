@@ -1,0 +1,26 @@
+# 依赖与构建产物
+node_modules/
+build/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/windows-schema.json
+
+# 本地缓存与日志
+.cache/
+*.log
+*.tmp
+
+# 密钥与本地配置
+.env
+.env.*
+*.key
+*.pem
+*.p12
+
+# 编辑器与系统
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,155 @@
+name: Release
+
+# 推 v* 标签即发布未签名 macOS universal 预览（例如 v0.1.0）。
+# 发布前先在 Windows + macOS 上跑完整校验；随后构建、校验并上传 zip / dmg / SHA256SUMS。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已存在的 tag，例如 v0.1.0'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Validate tag
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "tag 必须以 v 开头：$TAG" >&2; exit 1 ;;
+          esac
+          VERSION="${TAG#v}"
+          EXPECTED="$(node -p "require('./package.json').version")"
+          test "$VERSION" = "$EXPECTED" \
+            || { echo "tag $TAG 与 package.json 版本 $EXPECTED 不一致" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build universal app
+        run: npm run build -- --universal
+
+      - name: Verify bundle
+        run: |
+          set -euo pipefail
+          APP="build/SoulFloat.app"
+          BIN="$APP/Contents/MacOS/soul-float"
+
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "archs: $ARCHS"
+          case " $ARCHS " in *" arm64 "*) ;; *) echo "缺 arm64：$ARCHS" >&2; exit 1 ;; esac
+          case " $ARCHS " in *" x86_64 "*) ;; *) echo "缺 x86_64：$ARCHS" >&2; exit 1 ;; esac
+
+          PLIST_VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+          test "$PLIST_VERSION" = "$VERSION" \
+            || { echo "Info.plist 版本 $PLIST_VERSION 与 tag $VERSION 不一致" >&2; exit 1; }
+          test "$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")" = "$BUILD_NUMBER" \
+            || { echo "CFBundleVersion 与提交数不一致" >&2; exit 1; }
+
+          codesign --verify --strict --verbose=2 "$APP"
+          codesign -dv "$APP" > build/codesign.txt 2>&1 || true
+          grep -q 'Signature=adhoc' build/codesign.txt \
+            || { cat build/codesign.txt >&2; echo "期望 ad-hoc 签名" >&2; exit 1; }
+          spctl -a -vv "$APP" 2>&1 || true
+
+          "$BIN" --status > build/status.json
+          node -e '
+            const fs = require("node:fs");
+            const r = JSON.parse(fs.readFileSync("build/status.json", "utf8"));
+            if (!r.ok || r.version !== 1 || r.data.platform !== "macos") process.exit(1);
+            console.log("universal binary --status ok, permission_granted =", r.data.permission_granted);
+          '
+
+      - name: Package
+        run: EXPECTED_VERSION="$VERSION" bash scripts/package.sh
+
+      - name: Release notes
+        run: |
+          set -euo pipefail
+          cat > build/release-notes.md <<NOTES
+          ## SoulFloat ${VERSION}
+
+          macOS universal 预览构建（Apple Silicon + Intel），**未签名、未公证**（ad-hoc 签名）。
+
+          首次打开会被 Gatekeeper 拦下：到「系统设置 → 隐私与安全性」点「仍要打开」，或在 Finder 里右键 App →「打开」→「仍要打开」。
+          启动后请到「系统设置 → 隐私与安全性 → 辅助功能」授权 SoulFloat。因为签名身份是 ad-hoc，更新版本后可能需要重新放行并重新授权。
+
+          ### 安装
+
+          1. 下载 SoulFloat-${VERSION}-universal.zip（或 .dmg），解压并拖入「应用程序」。
+          2. 首次打开按上面放行，然后在系统设置里授予「辅助功能」权限。
+          3. 首次启动会自动把 hook 写进 Claude Code / Codex 的配置（~/.claude/settings.json、~/.codex/hooks.json）；撤回方式与数据路径见 README。
+
+          ### 校验
+
+          shasum -a 256 -c SHA256SUMS --ignore-missing
+
+          ### 源码与许可
+
+          - 源码（本 tag）：https://github.com/${GITHUB_REPOSITORY}/tree/${TAG}
+          - 源码归档：https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz
+          - 许可：AGPL-3.0-only，Copyright (C) 2026 aeeo；见仓库的 LICENSE
+          - 第三方声明：THIRD_PARTY_NOTICES.md
+
+          Windows 本次只提供源码构建，没有二进制附件。
+          NOTES
+
+      - name: Publish release
+        run: |
+          set -euo pipefail
+          FILES="dist/SoulFloat-${VERSION}-universal.zip dist/SoulFloat-${VERSION}-universal.dmg dist/SHA256SUMS"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES \
+              --title "SoulFloat ${VERSION}" \
+              --notes-file build/release-notes.md \
+              --verify-tag
+          fi
+          gh release edit "$TAG" \
+            --title "SoulFloat ${VERSION}" \
+            --notes-file build/release-notes.md
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'
