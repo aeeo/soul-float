@@ -133,6 +133,30 @@ hook 装上不等于一直有效：状态里会核对命令中的可执行文件
 
 多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)，方案流程图见 [`docs/agent-integration-flow.md`](docs/agent-integration-flow.md)；它们不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都写在这两份文档里。
 
+### Agent 功能地图（长期维护）
+
+这张表回答“把一家主流 Agent 接到我们的 L3 还缺什么”，不是当前已经支持的范围。**L3 = 六态齐全**：主干（会话开始 / 提交 / 正常完成）+ 等你（权限请求）+ 被卡住（中断 / 失败）。图例：`✓` 有；`△` 部分或需验证；`—` 没有。
+
+| Agent | L3 主干（开始 / 提交 / 正常完成） | 等你（权限） | 被卡住（中断 / 失败） | 有限适配结论 |
+| --- | --- | --- | --- | --- |
+| Claude Code | ✓ | ✓ | — | 五态；缺 blocked，可补 `Interrupt` / `StopFailure`，难度低 |
+| Codex | ✓ | ✓ | ✓ | 六态齐；缺 `SessionEnd` 清理 |
+| DSH | ✓（缓存） | ✓ | — | 五态；不靠 hook，blocked 补不了 |
+| Kimi Code | ✓ | ✓ | — | 五态；blocked 看上游 |
+| Qwen Code | ✓ | ✓ | — | 五态；blocked 看上游 |
+| Copilot CLI | ✓ | ✓ | — | 五态；blocked 看 `agentStop` 是否带失败原因 |
+| Devin CLI | ✓ | ✓ | — | 五态；blocked 看上游 |
+| Cline CLI | ✓ | — | ✓ | 缺“等你”；上游没有权限事件 |
+| Gemini CLI | ✓ | — | — | 缺“等你 / 被卡住” |
+| Cursor | ✓ | — | — | 缺“等你 / 被卡住” |
+| Grok Build | ✓ | —（只有 denied） | — | 缺“等你 / 被卡住” |
+| OpenCode | △（插件） | ✓ | △ | 可做六态，但要自写插件、验证版本；当前协议先停在 L2 |
+| Windsurf | △ | — | — | 缺 idle / 等你 / 被卡住；当前只能 L2 |
+| Antigravity | — | — | — | 主干不齐；当前只能 L2 |
+| Qoder CLI | ✓ | ✓ | — | 五态；桌面版未验证 |
+
+没有可用 hook / 插件入口的桌面应用（Trae、WorkBuddy、WorkBuddy AI、Qoder 桌面、Kimi Work 桌面）不在这张 L3 表里，当前只能是 L1 / L0；Qoder CLI 和 Qoder 桌面是两回事。事件名随各家版本变化，以当前 hooks 文档和 [Numbat 覆盖表](https://github.com/perplexityai/numbat/blob/main/docs/agent-coverage.md) 为准；新增或升级 Agent 时更新本表，接新事件时同步改协议、契约与测试。
+
 ### 其它会话来源
 
 - **DSH**：只读 `~/.dsh/storages/session_projcache/sessions/*.json`（归档会话已过滤，子 Agent 会话不列，按宿主更新时间最多显示 50 条）。没有独立桌面窗口时，按进程识别 DSH（Windows 看 `dsh.exe` / `DeepSeek Harness.exe`，macOS 用 `pgrep` 匹配 `@deepseek-ai/dsh`），探测不可用才退回近 12 小时的会话。可用 `SOULFLOAT_DSH_DIR` 指向其他 profile。
