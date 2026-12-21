@@ -112,7 +112,7 @@ Agents 面板支持识别本机安装的 Claude Code、Codex、DSH、WorkBuddy�
 
 **第一次正常启动 App 时（之前没有卸载或清理过），会自动把 hook 写进两个宿主的配置文件**，不用手动安装：
 
-- `~/.claude/settings.json`：在 `hooks` 里加入 `SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`SessionEnd` 五个事件。
+- `~/.claude/settings.json`：在 `hooks` 里加入 `SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt`、`StopFailure`、`SessionEnd` 七个事件。
 - `~/.codex/hooks.json`：加入 `SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt` 五个事件。
 
 每个事件调用一次 `soul-float --agents-event <来源> <事件>`（记录的是安装当时可执行文件的绝对路径）。宿主发生事件时，CLI 把事件原子写入状态目录；App 每秒读取并更新会话状态。写入前会先备份原文件（同目录的 `settings.<毫秒>.json.bak` / `hooks.<毫秒>.json.bak`，最多保留 10 份）；只增删包含 `--agents-event` 的条目，文件里其他内容原样保留；遇到解析不了的坏文件会报错，一个字节都不改。如果配置文件原本不存在，会新建并在 `install.json` 里记下。
@@ -133,29 +133,45 @@ hook 装上不等于一直有效：状态里会核对命令中的可执行文件
 
 多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)，方案流程图见 [`docs/agent-integration-flow.md`](docs/agent-integration-flow.md)；它们不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都写在这两份文档里。
 
-### Agent 功能地图（长期维护）
+### Agent 支持地图（长期维护）
 
-这张表回答“把一家主流 Agent 接到我们的 L3 还缺什么”，不是当前已经支持的范围。**L3 = 六态齐全**：主干（会话开始 / 提交 / 正常完成）+ 等你（权限请求）+ 被卡住（中断 / 失败）。图例：`✓` 有；`△` 部分或需验证；`—` 没有。
+2026-12-21 预研后，agentsview 判定 **no-go**：对当前 13 家只有 OpenCode 是净新增；Qoder 换源会丢会话，WorkBuddy 也需额外过滤；而且不启后台服务时拿不到会话标题。它不再作为 L1 后端。**本表同时列出当前 13 家和其它主流 Agent，明确支持与不支持。**
 
-| Agent | L3 主干（开始 / 提交 / 正常完成） | 等你（权限） | 被卡住（中断 / 失败） | 有限适配结论 |
+**当前 13 家**
+
+| Agent | 接入方式 | 等级 | 能看到 | 看不到 / 不支持的原因 |
 | --- | --- | --- | --- | --- |
-| Claude Code | ✓ | ✓ | — | 五态；缺 blocked，可补 `Interrupt` / `StopFailure`，难度低 |
-| Codex | ✓ | ✓ | ✓ | 六态齐；缺 `SessionEnd` 清理 |
-| DSH | ✓（缓存） | ✓ | — | 五态；不靠 hook，blocked 补不了 |
-| Kimi Code | ✓ | ✓ | — | 五态；blocked 看上游 |
-| Qwen Code | ✓ | ✓ | — | 五态；blocked 看上游 |
-| Copilot CLI | ✓ | ✓ | — | 五态；blocked 看 `agentStop` 是否带失败原因 |
-| Devin CLI | ✓ | ✓ | — | 五态；blocked 看上游 |
-| Cline CLI | ✓ | — | ✓ | 缺“等你”；上游没有权限事件 |
-| Gemini CLI | ✓ | — | — | 缺“等你 / 被卡住” |
-| Cursor | ✓ | — | — | 缺“等你 / 被卡住” |
-| Grok Build | ✓ | —（只有 denied） | — | 缺“等你 / 被卡住” |
-| OpenCode | △（插件） | ✓ | △ | 可做六态，但要自写插件、验证版本；当前协议先停在 L2 |
-| Windsurf | △ | — | — | 缺 idle / 等你 / 被卡住；当前只能 L2 |
-| Antigravity | — | — | — | 主干不齐；当前只能 L2 |
-| Qoder CLI | ✓ | ✓ | — | 五态；桌面版未验证 |
+| Claude Code | hook（7 个事件） | L3 六态 | 会话列表、干活、等你、完成、被卡住 | — |
+| Codex | hook（5 个事件） | L3 六态 | 会话列表、干活、等你、完成、被卡住 | 没有 `SessionEnd`，会话结束后的清理不完整 |
+| DSH | 只读缓存 | L3 五态 | 会话列表、干活、等你、完成 | 没有“被卡住” |
+| WorkBuddy | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 已否决 |
+| WorkBuddy AI | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 未收录它 |
+| Qoder | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 换源会丢会话 |
+| Trae | 仅窗口 | L0 | 窗口识别 / 切换 | 会话数据不是可读的明文格式 |
+| OpenCode | 仅窗口 | L0 | 窗口识别 / 切换 | agentsview 已否决；没有实时状态；要历史需另立单家只读适配 |
+| DeepAI Code | 仅窗口 | L0 | 窗口识别 / 切换 | 没有可用会话来源 |
+| 豆包 | 仅窗口 | L0 | 窗口识别 / 切换 | 没有可用会话来源 |
+| 千问 | 仅窗口 | L0 | 窗口识别 / 切换 | 桌面版没有来源；Qwen Code 是另一个 CLI |
+| Kimi | 仅窗口 | L0 | 窗口识别 / 切换 | 本机没有可用会话数据；Kimi Work 不是当前这个 Kimi |
+| Windsurf | 仅窗口 | L0 | 窗口识别 / 切换 | 本机没有可用会话数据；agentsview 已否决 |
 
-没有可用 hook / 插件入口的桌面应用（Trae、WorkBuddy、WorkBuddy AI、Qoder 桌面、Kimi Work 桌面）不在这张 L3 表里，当前只能是 L1 / L0；Qoder CLI 和 Qoder 桌面是两回事。事件名随各家版本变化，以当前 hooks 文档和 [Numbat 覆盖表](https://github.com/perplexityai/numbat/blob/main/docs/agent-coverage.md) 为准；新增或升级 Agent 时更新本表，接新事件时同步改协议、契约与测试。
+**其它主流 Agent（当前未接入）**
+
+| Agent | 仍缺什么 / 现状 | 当前结论 |
+| --- | --- | --- |
+| Kimi Code | 有“开始 / 提交 / 权限 / 结束”事件；不在当前 13 家 | 暂不接；要接按 L3 五态、另立 id |
+| Qwen Code | 同上 | 暂不接；要接按 L3 五态、另立 id |
+| Copilot CLI | 有权限和结束；缺明确的中断 / 失败事件 | 暂不接；最多五态 |
+| Devin CLI | 有权限和结束；缺明确的中断 / 失败事件 | 暂不接；最多五态 |
+| Qoder CLI | Claude 风格 hook；和 Qoder 桌面不是同一个能力 | 暂不接；不能算桌面版 |
+| Cline CLI | 有完成 / 失败事件，但没有权限请求 | 暂不接；缺“等你” |
+| Gemini CLI | 没有权限请求和失败事件 | 不支持 L3；最多 L2 |
+| Cursor | 没有权限请求和失败事件 | 不支持 L3；最多 L2 |
+| Grok Build | 只有权限被拒，没有权限请求；没有失败事件 | 不支持 L3；最多 L2 |
+| Antigravity | 只有工具和停止事件 | 最多 L2 |
+| Aider | 没有生命周期 hook，只有历史 | 不支持 L3；最多做档案 / 窗口 |
+
+事件名和版本会变，以各家当前 hooks 文档和 [Numbat 覆盖表](https://github.com/perplexityai/numbat/blob/main/docs/agent-coverage.md) 为准。新增或升级 Agent 时更新本表，接新事件时同步改协议、契约与测试；不要再用 agentsview 做统一档案源。
 
 ### 其它会话来源
 

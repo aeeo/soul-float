@@ -277,11 +277,13 @@ fn agent_name(source: &str) -> &'static str {
 
 /// 每个来源要装的 hook 事件。刻意只装「回合边界 + 待批准」这几个：
 /// 每装一个逐次触发的 hook（PreToolUse 之类），就是给 agent 的每一次工具调用加一次进程启动。
-const CLAUDE_EVENTS: [&str; 5] = [
+const CLAUDE_EVENTS: [&str; 7] = [
     "SessionStart",
     "UserPromptSubmit",
     "PermissionRequest",
     "Stop",
+    "Interrupt",
+    "StopFailure",
     "SessionEnd",
 ];
 const CODEX_EVENTS: [&str; 5] = [
@@ -2331,6 +2333,7 @@ mod tests {
         assert_eq!(state_for("PermissionRequest"), Some("waiting"));
         assert_eq!(state_for("Stop"), Some("done"));
         assert_eq!(state_for("Interrupt"), Some("blocked"));
+        assert_eq!(state_for("StopFailure"), Some("blocked"));
         assert_eq!(state_for("MysteryEvent"), None, "没见过的名字必须保持未知");
         for s in STATES {
             assert!(!s.is_empty());
@@ -3267,6 +3270,8 @@ mod tests {
                 "UserPromptSubmit",
                 "PermissionRequest",
                 "Stop",
+                "Interrupt",
+                "StopFailure",
                 "SessionEnd"
             ]
         );

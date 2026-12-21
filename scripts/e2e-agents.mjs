@@ -193,12 +193,12 @@ ok(
   '别人已有的 hook 还在',
   saved.hooks?.UserPromptSubmit,
 );
-ok(Object.keys(saved.hooks || {}).length === 5, '我们的事件齐全 5 个', Object.keys(saved.hooks || {}));
+ok(Object.keys(saved.hooks || {}).length === 7, '我们的事件齐全 7 个', Object.keys(saved.hooks || {}));
 const installedCommands = hookList(saved).filter(
   (hook) => String(hook?.command || '').includes('--agents-event'),
 );
 ok(
-  installedCommands.length === 5
+  installedCommands.length === 7
     && installedCommands.every((hook) => hook.command.includes(EXE)),
   'hooks 都带 --agents-event 且指向当前可执行文件',
   installedCommands.map((hook) => hook.command),

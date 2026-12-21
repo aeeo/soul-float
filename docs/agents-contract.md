@@ -40,7 +40,7 @@ SoulFloat 只**观察**本机已经运行/安装的 Agent，不启动 Agent，�
 
 | 集合 | 成员 | 含义 |
 | --- | --- | --- |
-| hook 来源 `SOURCES` | `claude`, `codex` | 会往宿主配置写 5 个事件；事件文件落盘后由 `--agents-poll` 收敛 |
+| hook 来源 `SOURCES` | `claude`, `codex` | 会往宿主配置写回合边界/权限事件（Claude 7 个、Codex 5 个）；事件文件落盘后由 `--agents-poll` 收敛 |
 | 只读会话来源 `LOCAL_SESSION_SOURCES` | `dsh`, `workbuddy`, `workbuddy-ai`, `qoder` | 只读宿主文件；不装 hook |
 | 仅窗口 | 其余 7 个 | 只有进程/窗口识别和窗口切换 |
 
@@ -61,7 +61,7 @@ SoulFloat 只**观察**本机已经运行/安装的 Agent，不启动 Agent，�
 
 | 来源 | 事件（顺序固定） |
 | --- | --- |
-| `claude` | `SessionStart`, `UserPromptSubmit`, `PermissionRequest`, `Stop`, `SessionEnd` |
+| `claude` | `SessionStart`, `UserPromptSubmit`, `PermissionRequest`, `Stop`, `Interrupt`, `StopFailure`, `SessionEnd` |
 | `codex` | `SessionStart`, `UserPromptSubmit`, `PermissionRequest`, `Stop`, `Interrupt` |
 
 刻意不装 `PreToolUse` / `PostToolUse` 等每次工具调用都会触发的事件。
