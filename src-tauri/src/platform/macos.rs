@@ -1935,7 +1935,11 @@ pub fn toggle_minimize(id: &str) -> Result<bool, String> {
         let res = set_attr(
             win,
             "AXMinimized",
-            if before { kCFBooleanFalse } else { kCFBooleanTrue },
+            if before {
+                kCFBooleanFalse
+            } else {
+                kCFBooleanTrue
+            },
         );
         // 只信重读到的状态：AX 调用成功不等于窗口真动了
         let after = is_minimized(win);
@@ -2126,8 +2130,14 @@ pub fn place_strip(ns: *mut c_void, r: &crate::core::Rect) {
     unsafe {
         let screen = CGDisplayBounds(CGMainDisplayID());
         let rect = CGRect {
-            origin: CGPoint { x: r.x, y: screen.size.height - r.bottom() },
-            size: CGSize { width: r.w, height: r.h },
+            origin: CGPoint {
+                x: r.x,
+                y: screen.size.height - r.bottom(),
+            },
+            size: CGSize {
+                width: r.w,
+                height: r.h,
+            },
         };
         set_window_frame(ns, sel(c"setFrame:display:"), rect, 1);
     }
@@ -2210,11 +2220,10 @@ fn running_agent_apps() -> Vec<(&'static str, i32)> {
                 continue;
             };
             let name = name.to_lowercase();
-            let Some(meta) = crate::agents::AGENT_APPS.iter().find(|a| {
-                a.mac_names
-                    .iter()
-                    .any(|mac| mac.to_lowercase() == name)
-            }) else {
+            let Some(meta) = crate::agents::AGENT_APPS
+                .iter()
+                .find(|a| a.mac_names.iter().any(|mac| mac.to_lowercase() == name))
+            else {
                 continue;
             };
             let pid = msg_i32(app, sel(c"processIdentifier"));
@@ -2261,12 +2270,20 @@ pub fn agent_icons() -> std::collections::BTreeMap<String, String> {
         #[link_name = "objc_msgSend"]
         fn object_arg(obj: *mut c_void, cmd: *mut c_void, arg: *mut c_void) -> *mut c_void;
         #[link_name = "objc_msgSend"]
-        fn png_data(obj: *mut c_void, cmd: *mut c_void, kind: usize, opts: *mut c_void) -> *mut c_void;
+        fn png_data(
+            obj: *mut c_void,
+            cmd: *mut c_void,
+            kind: usize,
+            opts: *mut c_void,
+        ) -> *mut c_void;
     }
     let _pool = autorelease_pool();
     let mut out = std::collections::BTreeMap::new();
     unsafe {
-        let ws = msg_ptr(objc_getClass(c"NSWorkspace".as_ptr()), sel(c"sharedWorkspace"));
+        let ws = msg_ptr(
+            objc_getClass(c"NSWorkspace".as_ptr()),
+            sel(c"sharedWorkspace"),
+        );
         for app in crate::agents::AGENT_APPS {
             let key = app.id;
             let path = app
@@ -2278,14 +2295,26 @@ pub fn agent_icons() -> std::collections::BTreeMap<String, String> {
             out.entry(key.into()).or_insert_with(String::new);
             let icon = object_arg(ws, sel(c"iconForFile:"), path);
             let tiff = msg_ptr(icon, sel(c"TIFFRepresentation"));
-            if tiff.is_null() { continue; }
-            let bitmap = object_arg(objc_getClass(c"NSBitmapImageRep".as_ptr()), sel(c"imageRepWithData:"), tiff);
+            if tiff.is_null() {
+                continue;
+            }
+            let bitmap = object_arg(
+                objc_getClass(c"NSBitmapImageRep".as_ptr()),
+                sel(c"imageRepWithData:"),
+                tiff,
+            );
             let opts = msg_ptr(objc_getClass(c"NSDictionary".as_ptr()), sel(c"dictionary"));
             let data = png_data(bitmap, sel(c"representationUsingType:properties:"), 4, opts);
             let len = msg_u64(data, sel(c"length")) as usize;
             let bytes = msg_ptr(data, sel(c"bytes")) as *const u8;
             if !bytes.is_null() && len > 0 {
-                out.insert(key.into(), format!("data:image/png;base64,{}", STANDARD.encode(std::slice::from_raw_parts(bytes, len))));
+                out.insert(
+                    key.into(),
+                    format!(
+                        "data:image/png;base64,{}",
+                        STANDARD.encode(std::slice::from_raw_parts(bytes, len))
+                    ),
+                );
             }
         }
     }

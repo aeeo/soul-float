@@ -46,12 +46,14 @@ pub fn source(path: &Path) -> Option<&'static str> {
 pub fn identify(w: &WindowInfo) -> Option<(&'static str, PathBuf)> {
     // 先用窗口自带的进程名挡掉绝大多数窗口，再查进程完整路径；不认识的窗口不碰文件系统。
     let app = w.app.to_lowercase();
-    let maybe_agent = matches!(app.as_str(), "chatgpt" | "codex" | "claude" | "deepseek harness")
-        || AGENT_APPS.iter().any(|a| {
-            a.exe
-                .iter()
-                .any(|exe| exe.strip_suffix(".exe") == Some(app.as_str()))
-        });
+    let maybe_agent = matches!(
+        app.as_str(),
+        "chatgpt" | "codex" | "claude" | "deepseek harness"
+    ) || AGENT_APPS.iter().any(|a| {
+        a.exe
+            .iter()
+            .any(|exe| exe.strip_suffix(".exe") == Some(app.as_str()))
+    });
     if !maybe_agent {
         return None;
     }
@@ -98,20 +100,76 @@ struct InstallSpec {
 }
 
 const INSTALLS: &[InstallSpec] = &[
-    InstallSpec { dirs: &["WorkBuddy"], exes: &["WorkBuddy-app.exe", "WorkBuddy.exe"], versions: "versions" },
-    InstallSpec { dirs: &["WorkBuddyAI"], exes: &["WorkBuddyAI-app.exe", "WorkBuddyAI.exe"], versions: "versions" },
-    InstallSpec { dirs: &["Qoder", "Qoder IDE"], exes: &["Qoder.exe", "Qoder IDE.exe"], versions: ".qoder-versions" },
-    InstallSpec { dirs: &["Qoder CN", "Qoder CN IDE"], exes: &["Qoder CN.exe", "Qoder CN IDE.exe"], versions: ".qoder-versions" },
-    InstallSpec { dirs: &["Trae CN", "Trae"], exes: &["Trae CN.exe", "Trae.exe"], versions: "" },
-    InstallSpec { dirs: &["ai.opencode.desktop", "OpenCode"], exes: &["OpenCode.exe"], versions: "" },
-    InstallSpec { dirs: &["deepai-code-desktop"], exes: &["DeepAI Code.exe"], versions: "" },
-    InstallSpec { dirs: &["DeepSeek Harness"], exes: &["DeepSeek Harness.exe"], versions: "" },
-    InstallSpec { dirs: &["Codex"], exes: &["Codex.exe"], versions: "" },
-    InstallSpec { dirs: &["Claude"], exes: &["Claude.exe"], versions: "" },
-    InstallSpec { dirs: &["Doubao", "豆包"], exes: &["Doubao.exe", "DoubaoApp.exe"], versions: "" },
-    InstallSpec { dirs: &["Qianwen", "Qwen", "Tongyi", "千问"], exes: &["Qianwen.exe", "Qwen.exe"], versions: "" },
-    InstallSpec { dirs: &["Kimi"], exes: &["Kimi.exe"], versions: "" },
-    InstallSpec { dirs: &["Windsurf"], exes: &["Windsurf.exe"], versions: "" },
+    InstallSpec {
+        dirs: &["WorkBuddy"],
+        exes: &["WorkBuddy-app.exe", "WorkBuddy.exe"],
+        versions: "versions",
+    },
+    InstallSpec {
+        dirs: &["WorkBuddyAI"],
+        exes: &["WorkBuddyAI-app.exe", "WorkBuddyAI.exe"],
+        versions: "versions",
+    },
+    InstallSpec {
+        dirs: &["Qoder", "Qoder IDE"],
+        exes: &["Qoder.exe", "Qoder IDE.exe"],
+        versions: ".qoder-versions",
+    },
+    InstallSpec {
+        dirs: &["Qoder CN", "Qoder CN IDE"],
+        exes: &["Qoder CN.exe", "Qoder CN IDE.exe"],
+        versions: ".qoder-versions",
+    },
+    InstallSpec {
+        dirs: &["Trae CN", "Trae"],
+        exes: &["Trae CN.exe", "Trae.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["ai.opencode.desktop", "OpenCode"],
+        exes: &["OpenCode.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["deepai-code-desktop"],
+        exes: &["DeepAI Code.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["DeepSeek Harness"],
+        exes: &["DeepSeek Harness.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Codex"],
+        exes: &["Codex.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Claude"],
+        exes: &["Claude.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Doubao", "豆包"],
+        exes: &["Doubao.exe", "DoubaoApp.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Qianwen", "Qwen", "Tongyi", "千问"],
+        exes: &["Qianwen.exe", "Qwen.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Kimi"],
+        exes: &["Kimi.exe"],
+        versions: "",
+    },
+    InstallSpec {
+        dirs: &["Windsurf"],
+        exes: &["Windsurf.exe"],
+        versions: "",
+    },
 ];
 
 fn push_file(found: &mut BTreeMap<&'static str, PathBuf>, path: PathBuf) {
@@ -285,10 +343,10 @@ fn icon(path: &Path) -> Option<Vec<u8>> {
             return None;
         }
     }
-    if pixels.chunks_exact(4).all(|p| p[3] == 0) {
+    if pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         return None;
     }
-    for p in pixels.chunks_exact_mut(4) {
+    for p in pixels.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
     let mut out = Vec::new();
@@ -357,16 +415,46 @@ fn only_desktop_paths() {
         Some("dsh")
     );
     for (path, key) in [
-        (r"C:\Users\alice\AppData\Local\Programs\WorkBuddy\versions\5.13.1\WorkBuddy-app.exe", "workbuddy"),
-        (r"C:\Users\alice\AppData\Local\Programs\WorkBuddyAI\versions\5.12.5\WorkBuddyAI-app.exe", "workbuddy-ai"),
-        (r"C:\Users\alice\AppData\Local\Programs\Qoder\.qoder-versions\0.5.20\Qoder.exe", "qoder"),
-        (r"C:\Users\alice\AppData\Local\Programs\Qoder CN\Qoder CN.exe", "qoder"),
-        (r"C:\Users\alice\AppData\Local\Programs\Trae CN\Trae CN.exe", "trae"),
-        (r"C:\Users\alice\AppData\Local\Programs\ai.opencode.desktop\OpenCode.exe", "opencode"),
-        (r"C:\Users\alice\AppData\Local\Programs\deepai-code-desktop\DeepAI Code.exe", "deepai"),
-        (r"C:\Users\alice\AppData\Local\Programs\Doubao\Doubao.exe", "doubao"),
-        (r"C:\Users\alice\AppData\Local\Programs\Qianwen\Qianwen.exe", "qianwen"),
-        (r"C:\Users\alice\AppData\Local\Programs\Kimi\Kimi.exe", "kimi"),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\WorkBuddy\versions\5.13.1\WorkBuddy-app.exe",
+            "workbuddy",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\WorkBuddyAI\versions\5.12.5\WorkBuddyAI-app.exe",
+            "workbuddy-ai",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Qoder\.qoder-versions\0.5.20\Qoder.exe",
+            "qoder",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Qoder CN\Qoder CN.exe",
+            "qoder",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Trae CN\Trae CN.exe",
+            "trae",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\ai.opencode.desktop\OpenCode.exe",
+            "opencode",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\deepai-code-desktop\DeepAI Code.exe",
+            "deepai",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Doubao\Doubao.exe",
+            "doubao",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Qianwen\Qianwen.exe",
+            "qianwen",
+        ),
+        (
+            r"C:\Users\alice\AppData\Local\Programs\Kimi\Kimi.exe",
+            "kimi",
+        ),
     ] {
         assert_eq!(source(Path::new(path)), Some(key), "{path}");
     }
@@ -375,7 +463,10 @@ fn only_desktop_paths() {
         r"C:\tools\Qoder.exe",
         r"C:\tools\Doubao.exe",
     ] {
-        assert!(source(Path::new(path)).is_none(), "{path} 不在安装目录里，不认");
+        assert!(
+            source(Path::new(path)).is_none(),
+            "{path} 不在安装目录里，不认"
+        );
     }
 }
 

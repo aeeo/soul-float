@@ -354,11 +354,7 @@ impl Default for AgentsFile {
 /// 列表里的行就跳一次；面板还得再「等待确认置顶」跳第二次。
 /// 现在状态只影响行样式，不再改变顺序。
 fn sort_sessions(sessions: &mut [AgentSession]) {
-    sessions.sort_by(|a, b| {
-        b.updated_at
-            .cmp(&a.updated_at)
-            .then(a.id.cmp(&b.id))
-    });
+    sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
 }
 
 /// 每个来源只保留最近的 `limit` 条；调用前先排序，顺序即保留顺序。
@@ -1007,10 +1003,7 @@ fn drop_if_created_and_empty(config: &Path) -> bool {
     let Ok(root) = serde_json::from_str::<Value>(&text) else {
         return false;
     };
-    if effectively_empty(&root) && fs::remove_file(config).is_ok() {
-        return true;
-    }
-    false
+    effectively_empty(&root) && fs::remove_file(config).is_ok()
 }
 
 fn claude_config_path() -> PathBuf {
@@ -1675,7 +1668,8 @@ fn dsh_parse(v: &Value) -> DshRaw {
 }
 
 /// (path, mtime, size) → 解析结果。宿主每次写会话都会改 mtime，所以指纹命中就不用重读。
-static DSH_CACHE: Mutex<Option<HashMap<PathBuf, (u64, u64, DshRaw)>>> = Mutex::new(None);
+type DshCache = Mutex<Option<HashMap<PathBuf, (u64, u64, DshRaw)>>>;
+static DSH_CACHE: DshCache = Mutex::new(None);
 
 fn dsh_cached(path: &Path, updated: u64, size: u64) -> Option<DshRaw> {
     let mut guard = DSH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1730,7 +1724,10 @@ fn dsh_state_raw(raw: &DshRaw, updated: u64, now: u64) -> (String, Option<String
             ("unknown".to_string(), None)
         }
         // 连回合字段都没有：格式变了或还没写全，不知道它处于什么状态。
-        None => ("unknown".to_string(), Some("缓存里没有回合信息".to_string())),
+        None => (
+            "unknown".to_string(),
+            Some("缓存里没有回合信息".to_string()),
+        ),
     }
 }
 
@@ -1867,7 +1864,8 @@ fn db_stamp(path: &Path) -> DbStamp {
     }
 }
 
-static DB_CACHE: Mutex<Option<HashMap<PathBuf, (DbStamp, Vec<AgentSession>)>>> = Mutex::new(None);
+type DbCache = Mutex<Option<HashMap<PathBuf, (DbStamp, Vec<AgentSession>)>>>;
+static DB_CACHE: DbCache = Mutex::new(None);
 
 fn cached_db_sessions<F>(path: &Path, read: F) -> Vec<AgentSession>
 where
@@ -1903,8 +1901,8 @@ where
 }
 
 fn open_readonly_db(path: &Path) -> Result<Connection, String> {
-    let conn =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| e.to_string())?;
     let _ = conn.busy_timeout(Duration::from_millis(200));
     Ok(conn)
 }
@@ -2005,7 +2003,10 @@ fn qoder_sessions_from_db(path: &Path) -> Result<Vec<AgentSession>, String> {
 
 fn app_data_roots() -> Vec<PathBuf> {
     if cfg!(windows) {
-        non_empty_env("APPDATA").map(PathBuf::from).into_iter().collect()
+        non_empty_env("APPDATA")
+            .map(PathBuf::from)
+            .into_iter()
+            .collect()
     } else if cfg!(target_os = "macos") {
         home_dir()
             .map(|home| home.join("Library/Application Support"))
@@ -2025,17 +2026,25 @@ fn workbuddy_db_paths() -> Vec<(&'static str, PathBuf)> {
     let Some(home) = home_dir() else {
         return Vec::new();
     };
-    [("workbuddy", ".workbuddy"), ("workbuddy-ai", ".workbuddy-ai")]
-        .into_iter()
-        .map(|(source, dir)| (source, home.join(dir).join("workbuddy.db")))
-        .filter(|(_, path)| path.is_file())
-        .collect()
+    [
+        ("workbuddy", ".workbuddy"),
+        ("workbuddy-ai", ".workbuddy-ai"),
+    ]
+    .into_iter()
+    .map(|(source, dir)| (source, home.join(dir).join("workbuddy.db")))
+    .filter(|(_, path)| path.is_file())
+    .collect()
 }
 
 fn qoder_db_paths() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in app_data_roots() {
-        for name in ["com.qoder.app.stable", "com.qodercn.app.stable", "Qoder", "Qoder CN"] {
+        for name in [
+            "com.qoder.app.stable",
+            "com.qodercn.app.stable",
+            "Qoder",
+            "Qoder CN",
+        ] {
             let path = root.join(name).join("main.sqlite");
             if path.is_file() {
                 out.push(path);
@@ -2072,7 +2081,10 @@ fn local_store_available() -> BTreeMap<String, bool> {
             .unwrap_or(false),
     );
     let home = home_dir();
-    for (source, dir) in [("workbuddy", ".workbuddy"), ("workbuddy-ai", ".workbuddy-ai")] {
+    for (source, dir) in [
+        ("workbuddy", ".workbuddy"),
+        ("workbuddy-ai", ".workbuddy-ai"),
+    ] {
         out.insert(
             source.to_string(),
             home.as_ref()
@@ -2517,7 +2529,11 @@ mod tests {
         ];
         sort_sessions(&mut list);
         let order: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(order, vec!["a", "c", "b"], "最近更新的排前面，状态不参与排序");
+        assert_eq!(
+            order,
+            vec!["a", "c", "b"],
+            "最近更新的排前面，状态不参与排序"
+        );
     }
 
     fn seed(settings: &Path, value: Value) {
@@ -2535,7 +2551,7 @@ mod tests {
         );
 
         let first = install_at(&settings, "claude").unwrap();
-        assert!(first.changed && first.created == false);
+        assert!(first.changed && !first.created);
         let after_first = fs::read_to_string(&settings).unwrap();
 
         let second = install_at(&settings, "claude").unwrap();
@@ -2551,8 +2567,8 @@ mod tests {
         let cmd = stop
             .iter()
             .flat_map(|g| g["hooks"].as_array().cloned().unwrap_or_default())
-            .find(|h| is_our_hook(h))
-            .and_then(|h| h["command"].as_str().map(|s| s.to_string()))
+            .find(is_our_hook)
+            .and_then(|h| h["command"].as_str().map(str::to_string))
             .unwrap();
         assert!(cmd.ends_with("--agents-event claude Stop"), "{cmd}");
         assert!(
@@ -2753,7 +2769,14 @@ mod tests {
         for (id, title, custom, cwd, at, deleted) in [
             ("deleted", "删除的", None, "/w/del", 300, Some(300)),
             ("old", "旧的", None, "/w/old", 100, None),
-            ("custom", "原标题", Some("自定义标题"), "/w/custom", 150, None),
+            (
+                "custom",
+                "原标题",
+                Some("自定义标题"),
+                "/w/custom",
+                150,
+                None,
+            ),
             ("new", "新的", None, "/w/new", 200, None),
         ] {
             conn.execute(
@@ -3011,7 +3034,8 @@ mod tests {
         ] {
             let mut rows = json!({"title":{"val":title}});
             if subagent {
-                rows["subagent"] = json!({"val":{"identity":{"mode":"continuable","label":"子任务"}}});
+                rows["subagent"] =
+                    json!({"val":{"identity":{"mode":"continuable","label":"子任务"}}});
             }
             write_dsh_session(
                 &root,
@@ -3116,7 +3140,9 @@ mod tests {
         // 换构建目录但文件还在：不算坏，旧副本写的事件仍落到同一个状态目录
         let other = dir.join("other.exe");
         fs::write(&other, "x").unwrap();
-        assert!(!hook_binary_missing(&hook_command(&other, "claude", "Stop")));
+        assert!(!hook_binary_missing(&hook_command(
+            &other, "claude", "Stop"
+        )));
 
         // 文件被删 / 命令为空：事件永远到不了，必须报坏
         assert!(hook_binary_missing(
@@ -3139,5 +3165,293 @@ mod tests {
         let cmds = our_commands(&root, "claude");
         assert_eq!(cmds.len(), 2);
         assert!(cmds.iter().all(|c| c.contains("--agents-event")));
+    }
+
+    // ------------------------------------------------------------------
+    // 接契约：下面是固化当前行为的快照。改 Agent 目录 / 来源 / 事件 / 字段时，
+    // 必须连 docs/agents-contract.md 一起改，不能悄悄改掉。
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn agent_目录快照锁住十三个来源() {
+        let actual: Vec<Value> = AGENT_APPS
+            .iter()
+            .map(|a| {
+                json!({
+                    "id": a.id,
+                    "name": a.name,
+                    "session": a.session,
+                    "exe": a.exe,
+                    "pathHints": a.path_hints,
+                    "macNames": a.mac_names,
+                })
+            })
+            .collect();
+
+        let expected = json!([
+            {"id":"codex","name":"Codex","session":true,"exe":["chatgpt.exe","codex.exe"],"pathHints":["openai.codex_","\\codex\\"],"macNames":["Codex"]},
+            {"id":"claude","name":"Claude Code","session":true,"exe":["claude.exe"],"pathHints":["\\claude\\","claude_","anthropic.claude_"],"macNames":["Claude"]},
+            {"id":"dsh","name":"DSH","session":true,"exe":["deepseek harness.exe"],"pathHints":["\\deepseek harness\\"],"macNames":["DeepSeek Harness"]},
+            {"id":"workbuddy","name":"WorkBuddy","session":true,"exe":["workbuddy.exe","workbuddy-app.exe"],"pathHints":["\\workbuddy\\"],"macNames":["WorkBuddy"]},
+            {"id":"workbuddy-ai","name":"WorkBuddy AI","session":true,"exe":["workbuddyai.exe","workbuddyai-app.exe"],"pathHints":["\\workbuddyai\\"],"macNames":["WorkBuddy AI","WorkBuddyAI"]},
+            {"id":"qoder","name":"Qoder","session":true,"exe":["qoder.exe","qoder cn.exe","qoder ide.exe"],"pathHints":["\\qoder\\","\\qoder cn\\"],"macNames":["Qoder","Qoder CN"]},
+            {"id":"trae","name":"Trae","session":false,"exe":["trae.exe","trae cn.exe"],"pathHints":["\\trae\\","\\trae cn\\"],"macNames":["Trae","Trae CN"]},
+            {"id":"opencode","name":"OpenCode","session":false,"exe":["opencode.exe"],"pathHints":["\\opencode\\","ai.opencode.desktop"],"macNames":["OpenCode"]},
+            {"id":"deepai","name":"DeepAI Code","session":false,"exe":["deepai code.exe"],"pathHints":["\\deepai-code-desktop\\","\\deepai code\\"],"macNames":["DeepAI Code"]},
+            {"id":"doubao","name":"豆包","session":false,"exe":["doubao.exe","doubaoapp.exe"],"pathHints":["\\doubao\\","\\豆包\\"],"macNames":["Doubao","豆包"]},
+            {"id":"qianwen","name":"千问","session":false,"exe":["qianwen.exe","qwen.exe"],"pathHints":["\\qianwen\\","\\qwen\\","\\tongyi","\\千问\\"],"macNames":["Qianwen","千问","Qwen"]},
+            {"id":"kimi","name":"Kimi","session":false,"exe":["kimi.exe"],"pathHints":["\\kimi\\"],"macNames":["Kimi"]},
+            {"id":"windsurf","name":"Windsurf","session":false,"exe":["windsurf.exe"],"pathHints":["\\windsurf\\"],"macNames":["Windsurf"]},
+        ]);
+        assert_eq!(Value::Array(actual), expected, "Agent 目录变了，先确认契约");
+    }
+
+    #[test]
+    fn 来源能力矩阵快照() {
+        assert_eq!(SOURCES, ["claude", "codex"]);
+        assert_eq!(
+            LOCAL_SESSION_SOURCES,
+            ["dsh", "workbuddy", "workbuddy-ai", "qoder"]
+        );
+
+        let sessions: Vec<&str> = AGENT_APPS
+            .iter()
+            .filter(|a| a.session)
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(
+            sessions,
+            [
+                "codex",
+                "claude",
+                "dsh",
+                "workbuddy",
+                "workbuddy-ai",
+                "qoder"
+            ]
+        );
+
+        let windows: Vec<&str> = AGENT_APPS
+            .iter()
+            .filter(|a| !a.session)
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(
+            windows,
+            ["trae", "opencode", "deepai", "doubao", "qianwen", "kimi", "windsurf"]
+        );
+
+        for meta in catalog_meta() {
+            assert_eq!(
+                meta.local_sessions,
+                LOCAL_SESSION_SOURCES.contains(&meta.id.as_str()),
+                "{} 的 localSessions 标记",
+                meta.id
+            );
+            assert_eq!(
+                meta.session,
+                SOURCES.contains(&meta.id.as_str())
+                    || LOCAL_SESSION_SOURCES.contains(&meta.id.as_str()),
+                "{} 的 session 标记",
+                meta.id
+            );
+        }
+    }
+
+    #[test]
+    fn hook_来源和事件列表快照() {
+        assert_eq!(
+            CLAUDE_EVENTS,
+            [
+                "SessionStart",
+                "UserPromptSubmit",
+                "PermissionRequest",
+                "Stop",
+                "SessionEnd"
+            ]
+        );
+        assert_eq!(
+            CODEX_EVENTS,
+            [
+                "SessionStart",
+                "UserPromptSubmit",
+                "PermissionRequest",
+                "Stop",
+                "Interrupt"
+            ]
+        );
+        assert_eq!(events_for("claude").unwrap(), CLAUDE_EVENTS.as_slice());
+        assert_eq!(events_for("codex").unwrap(), CODEX_EVENTS.as_slice());
+        let err = events_for("gemini").unwrap_err();
+        assert!(err.contains("未知来源"), "{err}");
+    }
+
+    fn assert_keys(value: &Value, expected: &[&str]) {
+        let object = value.as_object().expect("必须是 JSON 对象");
+        let mut actual: Vec<&str> = object.keys().map(String::as_str).collect();
+        actual.sort_unstable();
+        let mut wanted = expected.to_vec();
+        wanted.sort_unstable();
+        assert_eq!(actual, wanted, "JSON 字段名变了：{value}");
+    }
+
+    #[test]
+    fn 会话与状态_json_字段快照() {
+        let session = AgentSession {
+            id: "claude:1".into(),
+            source: "claude".into(),
+            agent: "Claude Code".into(),
+            session_id: "1".into(),
+            title: "做一件事".into(),
+            cwd: "/work".into(),
+            state: "working".into(),
+            updated_at: 123,
+            detail: Some("等待批准".into()),
+        };
+        let value = serde_json::to_value(&session).unwrap();
+        assert_keys(
+            &value,
+            &[
+                "id",
+                "source",
+                "agent",
+                "sessionId",
+                "title",
+                "cwd",
+                "state",
+                "updatedAt",
+                "detail",
+            ],
+        );
+        assert_eq!(value["sessionId"], "1");
+        assert_eq!(value["updatedAt"], 123);
+
+        let without_detail = AgentSession {
+            detail: None,
+            ..session.clone()
+        };
+        let value = serde_json::to_value(&without_detail).unwrap();
+        assert!(value.get("detail").is_none(), "detail 为空时必须省略");
+
+        let file = AgentsFile {
+            schema_version: SCHEMA_VERSION,
+            updated_at: 9,
+            sessions: vec![session],
+        };
+        let value = serde_json::to_value(&file).unwrap();
+        assert_keys(&value, &["schemaVersion", "updatedAt", "sessions"]);
+        assert_eq!(value["schemaVersion"], SCHEMA_VERSION);
+
+        let installed = InstalledSource {
+            source: "claude".into(),
+            config_path: "/tmp/settings.json".into(),
+            exists: true,
+            events: vec!["Stop".into()],
+            stale: false,
+            problem: Some("坏配置".into()),
+        };
+        let value = serde_json::to_value(&installed).unwrap();
+        assert_keys(
+            &value,
+            &[
+                "source",
+                "configPath",
+                "exists",
+                "events",
+                "stale",
+                "problem",
+            ],
+        );
+        let without_problem = InstalledSource {
+            problem: None,
+            ..installed
+        };
+        let value = serde_json::to_value(&without_problem).unwrap();
+        assert!(value.get("problem").is_none(), "problem 为空时必须省略");
+
+        let report = StatusReport {
+            agents_path: "/tmp/agents.json".into(),
+            events_dir: "/tmp/events".into(),
+            pending_events: 0,
+            file: AgentsFile::default(),
+            installed: Vec::new(),
+            disabled: false,
+            off: true,
+            state_dir: "/tmp".into(),
+        };
+        let value = serde_json::to_value(&report).unwrap();
+        assert_keys(
+            &value,
+            &[
+                "agentsPath",
+                "eventsDir",
+                "pendingEvents",
+                "file",
+                "installed",
+                "disabled",
+                "off",
+                "stateDir",
+            ],
+        );
+
+        let view = AgentsView {
+            schema_version: SCHEMA_VERSION,
+            updated_at: 0,
+            path: "/tmp/agents.json".into(),
+            state_dir: "/tmp".into(),
+            sessions: Vec::new(),
+            todo_sessions: Vec::new(),
+            installed: Vec::new(),
+            disabled: false,
+            store_available: BTreeMap::new(),
+        };
+        let value = serde_json::to_value(&view).unwrap();
+        assert_keys(
+            &value,
+            &[
+                "schemaVersion",
+                "updatedAt",
+                "path",
+                "stateDir",
+                "sessions",
+                "todoSessions",
+                "installed",
+                "disabled",
+                "storeAvailable",
+            ],
+        );
+    }
+
+    #[test]
+    fn workbuddy_ai_用自己的名称和_id_前缀() {
+        let dir = tmpdir("workbuddy-ai-db");
+        let path = dir.join("workbuddy.db");
+        write_workbuddy_db(&path);
+        let list = workbuddy_sessions_from_db(&path, "workbuddy-ai").unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].source, "workbuddy-ai");
+        assert_eq!(list[0].agent, "WorkBuddy AI");
+        assert_eq!(list[0].id, "workbuddy-ai:new");
+    }
+
+    #[test]
+    fn dsh_真实缓存包装_version_record_也能读() {
+        let raw = json!({
+            "version": 1,
+            "record": {
+                "identity": { "cwd": "/work", "createdAt": 1000 },
+                "rows": {
+                    "title": { "val": "真实标题" },
+                    "turnBoundary": { "val": { "openTurnStartSeq": 5, "lastTurn": 0 } },
+                    "sessionListMetadata": { "val": { "lastPromptAt": 2000 } }
+                }
+            }
+        });
+        let parsed = dsh_parse(&raw);
+        assert_eq!(parsed.title, "真实标题");
+        assert_eq!(parsed.cwd, "/work");
+        let (state, detail) = dsh_state_raw(&parsed, 2000, 3000);
+        assert_eq!(state, "working");
+        assert!(detail.is_none());
     }
 }

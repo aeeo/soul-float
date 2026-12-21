@@ -177,6 +177,13 @@ const childEnv = {
 
 const suites = [
   {
+    id: 'S1',
+    title: '样式与静态检查',
+    kind: 'node',
+    args: ['scripts/style-check.mjs'],
+    timeout: 15 * 60 * 1000,
+  },
+  {
     id: 'L1',
     title: 'Rust 纯逻辑',
     kind: 'cargo',

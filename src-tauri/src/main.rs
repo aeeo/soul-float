@@ -3,7 +3,8 @@
 
 fn main() {
     #[cfg(windows)]
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-taskbar-guard")) {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-taskbar-guard"))
+    {
         soul_float_lib::platform::taskbar::run();
         return;
     }

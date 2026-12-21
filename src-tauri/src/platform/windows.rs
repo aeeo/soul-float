@@ -9,11 +9,12 @@ use super::{Permission, Screen};
 use std::ffi::c_void;
 use std::process::Command;
 
-#[allow(non_camel_case_types)]
+#[allow(non_camel_case_types, clippy::upper_case_acronyms)]
 type HWND = *mut c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
+#[allow(clippy::upper_case_acronyms)]
 struct RECT {
     left: i32,
     top: i32,
@@ -23,6 +24,7 @@ struct RECT {
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
+#[allow(clippy::upper_case_acronyms)]
 struct KEYBDINPUT {
     w_vk: u16,
     w_scan: u16,
@@ -33,6 +35,7 @@ struct KEYBDINPUT {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)]
 struct MOUSEINPUT {
     dx: i32,
     dy: i32,
@@ -44,6 +47,7 @@ struct MOUSEINPUT {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)]
 struct HARDWAREINPUT {
     u_msg: u32,
     w_param_l: u16,
@@ -62,6 +66,7 @@ union INPUT_UNION {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)]
 struct INPUT {
     r#type: u32,
     u: INPUT_UNION,
@@ -331,8 +336,8 @@ fn try_foreground(hwnd: HWND, allow_alt: bool) -> bool {
         }
         if allow_alt {
             // 一次 Alt 抬起会让系统认为有用户输入，解锁前台限制
-            keybd_event(VK_MENU as u8, 0, 0, 0);
-            keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(VK_MENU, 0, 0, 0);
+            keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
             if SetForegroundWindow(hwnd) != 0 && wait_foreground(hwnd, 150) {
                 return true;
             }
@@ -377,6 +382,7 @@ pub fn activate_pid(pid: i32) {
 }
 
 #[repr(C)]
+#[allow(clippy::upper_case_acronyms)]
 struct APPBARDATA {
     cb_size: u32,
     h_wnd: HWND,
@@ -456,7 +462,7 @@ pub fn process_running(names: &[&str]) -> Option<bool> {
             .position(|&c| c == 0)
             .unwrap_or(entry.sz_exe_file.len());
         let name = String::from_utf16_lossy(&entry.sz_exe_file[..len]).to_ascii_lowercase();
-        if wanted.iter().any(|wanted| *wanted == name) {
+        if wanted.contains(&name) {
             found = true;
             break;
         }
@@ -1069,7 +1075,7 @@ pub fn focus_session(cwd: &str, session_title: &str) -> Result<String, String> {
         needles.push((title, 3));
     }
     // 目录名兜底：太短或太通用的名字（main / src / app…）会误配到无关窗口，
-// 宁可不按它找——标题与完整路径仍然优先。
+    // 宁可不按它找——标题与完整路径仍然优先。
     const GENERIC_DIRS: [&str; 8] = ["main", "src", "app", "dev", "web", "test", "docs", "code"];
     if base.chars().count() >= 5 && !GENERIC_DIRS.contains(&base.as_str()) {
         needles.push((base, 1));
@@ -1189,7 +1195,8 @@ pub(super) fn app_path_of(pid: u32) -> String {
 }
 
 fn app_name_of(pid: u32) -> String {
-    app_path_of(pid).rsplit(['\\', '/'])
+    app_path_of(pid)
+        .rsplit(['\\', '/'])
         .next()
         .unwrap_or("")
         .trim_end_matches(".exe")
@@ -1281,16 +1288,30 @@ pub fn place_strip(handle: isize, r: &crate::core::Rect, scale: f64) -> Result<(
     let (x, y, right, bottom) = crate::core::strip_pixels(r, scale);
     let (width, height) = (right - x, bottom - y);
     // SWP_NOZORDER | SWP_NOACTIVATE
-    if handle == 0 || unsafe {
-        SetWindowPos(handle as HWND, std::ptr::null_mut(), x, y, width, height, 0x0014)
-    } == 0 {
+    if handle == 0
+        || unsafe {
+            SetWindowPos(
+                handle as HWND,
+                std::ptr::null_mut(),
+                x,
+                y,
+                width,
+                height,
+                0x0014,
+            )
+        } == 0
+    {
         return Err(format!("调整浮条失败：{}", std::io::Error::last_os_error()));
     }
     Ok(())
 }
 
 /// 只修正真实位置偏差，不重新登记 AppBar，也不改变激活窗口。
-pub fn ensure_strip_position(handle: isize, r: &crate::core::Rect, scale: f64) -> Result<(), String> {
+pub fn ensure_strip_position(
+    handle: isize,
+    r: &crate::core::Rect,
+    scale: f64,
+) -> Result<(), String> {
     let actual = rect_of(handle as HWND);
     let bounds = (actual.left, actual.top, actual.right, actual.bottom);
     if bounds != crate::core::strip_pixels(r, scale) {
@@ -1307,9 +1328,18 @@ fn corrects_displaced_native_strip_without_reserving_desktop() {
     #[link(name = "user32")]
     extern "system" {
         fn CreateWindowExW(
-            ex: u32, class: *const u16, title: *const u16, style: u32,
-            x: i32, y: i32, width: i32, height: i32,
-            parent: HWND, menu: *mut c_void, instance: *mut c_void, param: *mut c_void,
+            ex: u32,
+            class: *const u16,
+            title: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            parent: HWND,
+            menu: *mut c_void,
+            instance: *mut c_void,
+            param: *mut c_void,
         ) -> HWND;
         fn DestroyWindow(hwnd: HWND) -> i32;
     }
@@ -1317,8 +1347,20 @@ fn corrects_displaced_native_strip_without_reserving_desktop() {
     // 隐藏的系统 STATIC 弹窗，不启动第二个应用实例，不碰用户的 AppBar。
     let class: Vec<u16> = "STATIC".encode_utf16().chain([0]).collect();
     let hwnd = unsafe {
-        CreateWindowExW(0, class.as_ptr(), null(), 0x8000_0000, 0, 0, 10, 10,
-                        null_mut(), null_mut(), null_mut(), null_mut())
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            null(),
+            0x8000_0000,
+            0,
+            0,
+            10,
+            10,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        )
     };
     assert!(!hwnd.is_null());
     let work = Rect::new(0.0, 0.0, 1000.0, 600.0);
@@ -1330,7 +1372,9 @@ fn corrects_displaced_native_strip_without_reserving_desktop() {
         ensure_strip_position(hwnd as isize, &target, 1.25).unwrap();
         assert_eq!(rect_of(hwnd).right, 1250);
     }
-    unsafe { DestroyWindow(hwnd); }
+    unsafe {
+        DestroyWindow(hwnd);
+    }
 }
 
 pub(crate) fn verify_owner(id: &str, expected: i32) -> Result<(), String> {

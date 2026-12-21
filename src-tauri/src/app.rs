@@ -176,12 +176,18 @@ fn strip_of(inner: &Inner) -> Rect {
 }
 
 fn collapsed(inner: &Inner) -> bool {
-    inner.cfg.auto_hide && inner.collapsed && inner.preview.is_none()
-        && inner.settings_edit.is_none() && !inner.agents_open && !inner.more_open
+    inner.cfg.auto_hide
+        && inner.collapsed
+        && inner.preview.is_none()
+        && inner.settings_edit.is_none()
+        && !inner.agents_open
+        && !inner.more_open
 }
 
 fn dock_of(inner: &Inner) -> Rect {
-    inner.preview.unwrap_or_else(|| core::dock_bounds(strip_of(inner), inner.cfg.mode, collapsed(inner)))
+    inner
+        .preview
+        .unwrap_or_else(|| core::dock_bounds(strip_of(inner), inner.cfg.mode, collapsed(inner)))
 }
 
 fn snapshot(inner: &Inner) -> Snapshot {
@@ -195,7 +201,11 @@ fn snapshot(inner: &Inner) -> Snapshot {
         strip,
         collapsed: collapsed(inner),
         settings_edit: inner.settings_edit,
-        free: if inner.cfg.auto_hide { inner.work } else { core::free_area(&inner.work, &strip) },
+        free: if inner.cfg.auto_hide {
+            inner.work
+        } else {
+            core::free_area(&inner.work, &strip)
+        },
         more_rect: core::more_rect(&inner.work, &strip),
         agent_apps: crate::agents::catalog_meta(),
         agents_rect: core::agents_rect(&inner.work, &strip, inner.agents_offset),
@@ -217,7 +227,10 @@ fn snapshot(inner: &Inner) -> Snapshot {
         categories: core::categories().iter().map(|c| c.to_string()).collect(),
         custom_actions: core::CUSTOM_ACTIONS.iter().map(|c| c.to_string()).collect(),
         unit: inner.cfg.unit(),
-        show_names: inner.cfg.show_names.unwrap_or_else(|| core::show_names(inner.cfg.mode)),
+        show_names: inner
+            .cfg
+            .show_names
+            .unwrap_or_else(|| core::show_names(inner.cfg.mode)),
         tip_min_w: core::TIP_MIN_W,
         tip_max_w: core::TIP_MAX_W,
         config_gen: inner.config_gen,
@@ -330,7 +343,7 @@ fn cleanup_webview_runs(app: &AppHandle) {
             Some((md.modified().unwrap_or(std::time::UNIX_EPOCH), e.path()))
         })
         .collect();
-    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    dirs.sort_by_key(|dir| std::cmp::Reverse(dir.0));
     for (_, path) in dirs.into_iter().skip(2) {
         let _ = std::fs::remove_dir_all(path);
     }
@@ -400,16 +413,10 @@ fn ensure_tip_window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
     if let Some(w) = app.get_webview_window("tip") {
         return Ok(w);
     }
-    let w = overlay_builder(
-        app,
-        "tip",
-        "SoulFloat 提示",
-        core::TIP_MIN_W,
-        32.0,
-    )
-    .visible(false)
-    .build()
-    .map_err(|e| format!("创建悬停提示窗口失败：{e}"))?;
+    let w = overlay_builder(app, "tip", "SoulFloat 提示", core::TIP_MIN_W, 32.0)
+        .visible(false)
+        .build()
+        .map_err(|e| format!("创建悬停提示窗口失败：{e}"))?;
     make_overlay(&w);
     let _ = w.set_ignore_cursor_events(true);
     Ok(w)
@@ -476,7 +483,8 @@ fn apply_layout(app: &AppHandle, inner: &Inner) -> Result<(), String> {
             platform::release_edge();
         } else {
             // 系统预留始终按整条右边缘登记（铺满高度）；窗口本身可以按内容上下居中。
-            let reserve = core::strip_rect(&inner.work, inner.cfg.cols, inner.cfg.mode, inner.cfg.size);
+            let reserve =
+                core::strip_rect(&inner.work, inner.cfg.cols, inner.cfg.mode, inner.cfg.size);
             platform::reserve_edge(native_handle(&w), &reserve, scale);
         }
         // 更新预留区可能挪动窗口。按登记前的目标校正，不用缩小后的工作区重算。
@@ -760,7 +768,10 @@ fn layout_agent_card(app: &AppHandle, inner: &Inner) -> Result<(), String> {
     let strip = strip_of(inner);
     if inner.agents_open {
         let w = ensure_agents_window(app)?;
-        place(&w, &core::agents_rect(&inner.work, &strip, inner.agents_offset))?;
+        place(
+            &w,
+            &core::agents_rect(&inner.work, &strip, inner.agents_offset),
+        )?;
         w.show().map_err(|e| format!("显示 Agents 面板失败：{e}"))?;
     } else if let Some(w) = app.get_webview_window("agents") {
         let _ = w.hide();
@@ -772,14 +783,25 @@ static CARD_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 fn defer_card(app: &AppHandle) {
     use std::sync::atomic::Ordering;
-    if CARD_PENDING.swap(true, Ordering::SeqCst) { return; }
+    if CARD_PENDING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     run_on_main_later(app, |h| {
         CARD_PENDING.store(false, Ordering::SeqCst);
-        let snap = h.state::<Shared>().0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let snap = h
+            .state::<Shared>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         if !snap.more_open {
-            if let Some(w) = h.get_webview_window("more") { let _ = w.hide(); }
+            if let Some(w) = h.get_webview_window("more") {
+                let _ = w.hide();
+            }
         }
-        if let Err(err) = layout_agent_card(&h, &snap) { eprintln!("{err}"); }
+        if let Err(err) = layout_agent_card(&h, &snap) {
+            eprintln!("{err}");
+        }
         platform::refresh_own_rects();
         emit_state(&h, &snap);
     });
@@ -852,7 +874,9 @@ fn pick_agent_window<'a>(
     id: Option<&str>,
     pid: Option<i32>,
 ) -> Option<&'a platform::WindowInfo> {
-    if !crate::agents::is_known_source(source) { return None; }
+    if !crate::agents::is_known_source(source) {
+        return None;
+    }
     rows.iter().find_map(|(key, w)| {
         let matches = match (id, pid) {
             (None, None) => true,
@@ -900,19 +924,27 @@ fn agent_toggle_target<'a>(
 
 fn desktop_windows() -> Vec<(&'static str, platform::WindowInfo)> {
     #[cfg(windows)]
-    { platform::desktop::scan().into_iter().map(|(key, w, _)| (key, w)).collect() }
+    {
+        platform::desktop::scan()
+            .into_iter()
+            .map(|(key, w, _)| (key, w))
+            .collect()
+    }
     #[cfg(target_os = "macos")]
     {
-        platform::list_windows().into_iter().filter_map(|w| {
-            let app = w.app.to_lowercase();
-            let source = crate::agents::AGENT_APPS.iter().find_map(|a| {
-                a.mac_names
-                    .iter()
-                    .any(|name| name.to_lowercase() == app)
-                    .then_some(a.id)
-            })?;
-            Some((source, w))
-        }).collect()
+        platform::list_windows()
+            .into_iter()
+            .filter_map(|w| {
+                let app = w.app.to_lowercase();
+                let source = crate::agents::AGENT_APPS.iter().find_map(|a| {
+                    a.mac_names
+                        .iter()
+                        .any(|name| name.to_lowercase() == app)
+                        .then_some(a.id)
+                })?;
+                Some((source, w))
+            })
+            .collect()
     }
 }
 
@@ -963,14 +995,30 @@ fn toggle_agent(source: String) -> Result<Option<bool>, String> {
 #[test]
 fn activation_requires_a_verified_desktop_window() {
     let make = |id: &str, pid| platform::WindowInfo {
-        id: id.into(), pid, app: "Code".into(), title: "DSH – repo – Visual Studio Code".into(),
-        minimized: false, focused: false,
+        id: id.into(),
+        pid,
+        app: "Code".into(),
+        title: "DSH – repo – Visual Studio Code".into(),
+        minimized: false,
+        focused: false,
     };
-    let rows = [("other", make("0x10", 3)), ("codex", make("0x11", 4)), ("codex", make("0x12", 5))];
+    let rows = [
+        ("other", make("0x10", 3)),
+        ("codex", make("0x11", 4)),
+        ("codex", make("0x12", 5)),
+    ];
     assert!(pick_agent_window(&rows, "dsh", None, None).is_none());
     assert!(pick_agent_window(&rows, "other", None, None).is_none());
-    assert_eq!(pick_agent_window(&rows, "codex", None, None).unwrap().pid, 4);
-    assert_eq!(pick_agent_window(&rows, "codex", Some("0x12"), Some(5)).unwrap().pid, 5);
+    assert_eq!(
+        pick_agent_window(&rows, "codex", None, None).unwrap().pid,
+        4
+    );
+    assert_eq!(
+        pick_agent_window(&rows, "codex", Some("0x12"), Some(5))
+            .unwrap()
+            .pid,
+        5
+    );
     assert!(pick_agent_window(&rows, "codex", Some("0x12"), Some(4)).is_none());
     assert!(pick_agent_window(&rows, "codex", Some("0x12"), None).is_none());
 }
@@ -1099,13 +1147,19 @@ async fn preview_strip(app: AppHandle, width: f64) -> Result<(u32, f64), String>
     // 异步命令脱离同步 IPC 回调；只移动条，不改 AppBar、配置和其他窗口。
     let h = app.clone();
     app.run_on_main_thread(move || {
-        let rect = h.state::<Shared>().0.lock().unwrap_or_else(|e| e.into_inner()).preview;
+        let rect = h
+            .state::<Shared>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .preview;
         if let (Some(w), Some(rect)) = (h.get_webview_window("strip"), rect) {
             if let Err(e) = place_strip(&w, &rect) {
                 eprintln!("[soul-float] {e}");
             }
         }
-    }).map_err(|e| e.to_string())?;
+    })
+    .map_err(|e| e.to_string())?;
     Ok(cols)
 }
 
@@ -1179,16 +1233,18 @@ fn show_toast(
             }
             let w = match h.get_webview_window("toast") {
                 Some(w) => w,
-                None => match overlay_builder(&h, "toast", "SoulFloat 提示", rect.w, rect.h).build() {
-                    Ok(w) => {
-                        make_overlay(&w);
-                        w
+                None => {
+                    match overlay_builder(&h, "toast", "SoulFloat 提示", rect.w, rect.h).build() {
+                        Ok(w) => {
+                            make_overlay(&w);
+                            w
+                        }
+                        Err(e) => {
+                            eprintln!("[soul-float] 创建提示条失败：{e}");
+                            return;
+                        }
                     }
-                    Err(e) => {
-                        eprintln!("[soul-float] 创建提示条失败：{e}");
-                        return;
-                    }
-                },
+                }
             };
             if let Err(e) = show_toast_window(&w, &rect, &message, ok) {
                 eprintln!("[soul-float] 显示提示条失败：{e}");
@@ -1370,11 +1426,7 @@ fn show_tip(
     Ok(())
 }
 
-fn show_tip_window(
-    w: &tauri::WebviewWindow,
-    rect: &Rect,
-    text: &str,
-) -> Result<(), String> {
+fn show_tip_window(w: &tauri::WebviewWindow, rect: &Rect, text: &str) -> Result<(), String> {
     place(w, rect)?;
     w.show().map_err(|e| format!("显示悬停提示失败：{e}"))?;
     w.emit("tip", text.to_string())
@@ -1391,7 +1443,9 @@ fn hide_tip(app: AppHandle, state: State<'_, Shared>) {
     // 与 app.css 里 .tipbox 的 .14s 淡出同步。序号在通知前递增，
     // 这样在阻塞等待 / 通知期间到来的 show_tip 一定能取消这次隐藏。
     let seq = TIP_HIDE.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    let Some(w) = app.get_webview_window("tip") else { return; };
+    let Some(w) = app.get_webview_window("tip") else {
+        return;
+    };
     let _ = w.emit("tip-hide", ());
     let handle = app.clone();
     std::thread::spawn(move || {
@@ -1422,7 +1476,9 @@ fn get_tip(state: State<'_, Shared>) -> Option<String> {
 #[cfg(windows)]
 #[tauri::command]
 async fn agent_icons() -> std::collections::BTreeMap<String, String> {
-    tauri::async_runtime::spawn_blocking(platform::desktop::icons).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(platform::desktop::icons)
+        .await
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "macos")]
@@ -1432,30 +1488,49 @@ fn agent_icons() -> std::collections::BTreeMap<String, String> {
 }
 
 #[tauri::command]
-async fn agent_windows(window: tauri::WebviewWindow, available: bool)
-    -> Result<Vec<(&'static str, platform::WindowInfo)>, String>
-{
+async fn agent_windows(
+    window: tauri::WebviewWindow,
+    available: bool,
+) -> Result<Vec<(&'static str, platform::WindowInfo)>, String> {
     #[cfg(windows)]
     {
-        let rows = tauri::async_runtime::spawn_blocking(desktop_windows).await
+        let rows = tauri::async_runtime::spawn_blocking(desktop_windows)
+            .await
             .map_err(|err| err.to_string())?;
         if window.label() == "strip" {
             let app = window.app_handle();
-            let enabled = available && app.state::<Shared>().0.lock()
-                .unwrap_or_else(|e| e.into_inner()).cfg.takeover_taskbar;
+            let enabled = available
+                && app
+                    .state::<Shared>()
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .cfg
+                    .takeover_taskbar;
             if enabled && !rows.is_empty() && app.get_webview_window("agents").is_none() {
                 platform::taskbar::READY.store(false, std::sync::atomic::Ordering::Release);
                 run_on_main_later(app, |h| {
-                    if let Err(err) = ensure_agents_window(&h) { eprintln!("{err}"); }
+                    if let Err(err) = ensure_agents_window(&h) {
+                        eprintln!("{err}");
+                    }
                 });
             }
-            let targets = rows.iter().filter(|_| enabled).map(|(_, w)| (w.id.clone(), w.pid)).collect();
-            if let Err(err) = platform::taskbar::sync(targets) { eprintln!("任务栏接管失败: {err}"); }
+            let targets = rows
+                .iter()
+                .filter(|_| enabled)
+                .map(|(_, w)| (w.id.clone(), w.pid))
+                .collect();
+            if let Err(err) = platform::taskbar::sync(targets) {
+                eprintln!("任务栏接管失败: {err}");
+            }
         }
         Ok(rows)
     }
     #[cfg(not(windows))]
-    { let _ = (window, available); Ok(desktop_windows()) }
+    {
+        let _ = (window, available);
+        Ok(desktop_windows())
+    }
 }
 
 /// 前端加载完、事件监听挂上之后回报一次。
@@ -1464,8 +1539,12 @@ async fn agent_windows(window: tauri::WebviewWindow, available: bool)
 fn frontend_ready(app: AppHandle, role: String, events: bool) {
     if role == "strip" && events {
         run_on_main_later(&app, |h| {
-            if let Err(err) = ensure_agents_window(&h) { eprintln!("{err}"); }
-            if let Err(err) = ensure_tip_window(&h) { eprintln!("{err}"); }
+            if let Err(err) = ensure_agents_window(&h) {
+                eprintln!("{err}");
+            }
+            if let Err(err) = ensure_tip_window(&h) {
+                eprintln!("{err}");
+            }
         });
     }
     #[cfg(windows)]
@@ -1527,16 +1606,17 @@ fn build_settings_window(app: &AppHandle, snap: &Inner) -> Result<(), String> {
         let _ = panel.emit("settings-target", snap.settings_edit.unwrap_or(false));
         panel
     } else {
-        let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
-            .title("灵魂侧边栏")
-            .decorations(false)
-            .resizable(false)
-            .transparent(true)
-            .shadow(false)
-            .skip_taskbar(true)
-            .always_on_top(true)
-            .visible(false)
-            .inner_size(rect.w, rect.h);
+        let builder =
+            WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
+                .title("灵魂侧边栏")
+                .decorations(false)
+                .resizable(false)
+                .transparent(true)
+                .shadow(false)
+                .skip_taskbar(true)
+                .always_on_top(true)
+                .visible(false)
+                .inner_size(rect.w, rect.h);
         #[cfg(target_os = "windows")]
         let builder = builder.data_directory(webview_data_dir(app));
         let panel = builder.build().map_err(|e| e.to_string())?;
@@ -1551,7 +1631,8 @@ fn build_settings_window(app: &AppHandle, snap: &Inner) -> Result<(), String> {
     };
     place(&w, &rect)?;
     w.show().map_err(|e| e.to_string())?;
-    w.set_focus().map_err(|e| format!("设置面板无法获得焦点：{e}"))
+    w.set_focus()
+        .map_err(|e| format!("设置面板无法获得焦点：{e}"))
 }
 
 #[tauri::command]
@@ -1722,9 +1803,15 @@ pub fn run() {
             make_overlay(&strip_win);
             strip_win.on_menu_event(|window, event| match event.id().as_ref() {
                 "dock-settings" => open_settings(window.app_handle().clone(), Some(false)),
-                "dock-edit" => { let _ = window.emit("edit-strip", ()); }
-                "dock-hide" => { let _ = window.emit("toggle-auto-hide", ()); }
-                "dock-agents" => { let _ = window.emit("toggle-installed-agents", ()); }
+                "dock-edit" => {
+                    let _ = window.emit("edit-strip", ());
+                }
+                "dock-hide" => {
+                    let _ = window.emit("toggle-auto-hide", ());
+                }
+                "dock-agents" => {
+                    let _ = window.emit("toggle-installed-agents", ());
+                }
                 _ => {}
             });
 
@@ -1734,7 +1821,9 @@ pub fn run() {
             let mut tray = TrayIconBuilder::new().menu(&menu);
             #[cfg(target_os = "macos")]
             {
-                tray = tray.icon(tauri::include_image!("icons/tray.png")).icon_as_template(true);
+                tray = tray
+                    .icon(tauri::include_image!("icons/tray.png"))
+                    .icon_as_template(true);
             }
             #[cfg(not(target_os = "macos"))]
             if let Some(icon) = handle.default_window_icon() {
@@ -1837,7 +1926,9 @@ pub fn run() {
                                         drop(seen);
                                         drop(inner);
                                         if let Err(e) = platform::windows::ensure_strip_position(
-                                            native_handle(&strip_win), &target, scale,
+                                            native_handle(&strip_win),
+                                            &target,
+                                            scale,
                                         ) {
                                             eprintln!("[soul-float] 校正位置失败：{e}");
                                         }
@@ -1889,10 +1980,7 @@ pub fn run() {
                     let state = h.state::<Shared>();
                     let reloaded = {
                         let mut inner = state.0.lock().unwrap_or_else(|e| e.into_inner());
-                        match reload_if_changed(&mut inner) {
-                            None => None,
-                            Some(applied) => Some((inner.clone(), applied)),
-                        }
+                        reload_if_changed(&mut inner).map(|applied| (inner.clone(), applied))
                     };
                     if let Some((snap, applied)) = reloaded {
                         if applied {

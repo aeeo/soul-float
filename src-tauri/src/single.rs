@@ -23,6 +23,7 @@ pub fn acquire() -> Option<Instance> {
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .open(&path)
     {
         Ok(f) => f,
@@ -86,7 +87,7 @@ pub(crate) fn lock_exclusive(f: &File) -> bool {
     };
     unsafe {
         LockFileEx(
-            f.as_raw_handle() as *mut c_void,
+            f.as_raw_handle(),
             LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
             0,
             1,

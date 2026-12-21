@@ -130,7 +130,10 @@ pub fn strip_pixels(r: &Rect, scale: f64) -> (i32, i32, i32, i32) {
 /// 条的矩形：贴工作区右边缘、铺满工作区高度。
 /// `work` 是系统给的可用区域（Windows 已扣任务栏，macOS 整屏）。
 pub fn preview_rect(work: &Rect, width: f64, mode: Mode, size: Size) -> Rect {
-    let width = width.clamp(strip_width(1, mode, size), strip_width(COLS_MAX, mode, size));
+    let width = width.clamp(
+        strip_width(1, mode, size),
+        strip_width(COLS_MAX, mode, size),
+    );
     let w = width.min(work.w.max(0.0));
     Rect::new(work.right() - w, work.y, w, work.h)
 }
@@ -243,9 +246,18 @@ pub fn dock_bounds(strip: Rect, mode: Mode, collapsed: bool) -> Rect {
 
 pub fn settings_rect(work: &Rect, strip: &Rect) -> Rect {
     let free = (strip.x - work.x).max(0.0);
-    let width = if free >= 320.0 { free.min(360.0) } else { work.w.min(360.0) };
+    let width = if free >= 320.0 {
+        free.min(360.0)
+    } else {
+        work.w.min(360.0)
+    };
     let gap = 8.0_f64.min(work.h / 4.0);
-    Rect::new((strip.x - width).max(work.x), work.y + gap, width, work.h - 2.0 * gap)
+    Rect::new(
+        (strip.x - width).max(work.x),
+        work.y + gap,
+        width,
+        work.h - 2.0 * gap,
+    )
 }
 
 /// Agents 会话面板：贴条左侧、与工作区等高。
@@ -852,6 +864,9 @@ pub fn validate(cfg: &Config) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    // 测试先取默认值再按用例改字段，比写一长串结构体字面量更直观。
+    #![allow(clippy::field_reassign_with_default)]
+
     use super::*;
 
     #[test]
@@ -890,9 +905,15 @@ mod tests {
             .unwrap()
             .insert("manage_agent_windows".into(), serde_json::Value::Bool(true));
         let cfg: Config = serde_json::from_value(v).unwrap();
-        assert!(!cfg.takeover_taskbar, "旧字段不能在新版本里重新打开任务栏接管");
+        assert!(
+            !cfg.takeover_taskbar,
+            "旧字段不能在新版本里重新打开任务栏接管"
+        );
         let saved = serde_json::to_value(cfg).unwrap();
-        assert!(!saved.as_object().unwrap().contains_key("manage_agent_windows"));
+        assert!(!saved
+            .as_object()
+            .unwrap()
+            .contains_key("manage_agent_windows"));
         assert_eq!(saved["takeover_taskbar"], serde_json::Value::Bool(false));
     }
 
@@ -1321,7 +1342,16 @@ mod tests {
         let ids: Vec<&str> = c.buttons.iter().map(|b| b.id.as_str()).collect();
         assert_eq!(
             ids,
-            vec!["quitApp", "minimize", "maximize", "close", "copy", "paste", "screenshot", "lock"]
+            vec![
+                "quitApp",
+                "minimize",
+                "maximize",
+                "close",
+                "copy",
+                "paste",
+                "screenshot",
+                "lock"
+            ]
         );
     }
 

@@ -24,12 +24,12 @@ pub fn config_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        return PathBuf::from(home).join("Library/Application Support/soul-float");
+        PathBuf::from(home).join("Library/Application Support/soul-float")
     }
     #[cfg(target_os = "windows")]
     {
         let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-        return PathBuf::from(base).join("soul-float");
+        PathBuf::from(base).join("soul-float")
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -145,8 +145,13 @@ pub fn save_with_fingerprint(dir: &Path, cfg: &Config) -> Result<((u128, u64), b
 // App 和 CLI 共用短期写锁。读盘检查与替换必须在同一把锁内完成。
 pub(crate) fn lock_writer(dir: &Path) -> Result<fs::File, String> {
     fs::create_dir_all(dir).map_err(|e| format!("创建配置目录失败：{e}"))?;
-    let file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
-        .open(dir.join("config.lock")).map_err(|e| format!("打开配置锁失败：{e}"))?;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("config.lock"))
+        .map_err(|e| format!("打开配置锁失败：{e}"))?;
     for _ in 0..100 {
         if crate::single::lock_exclusive(&file) {
             return Ok(file);
@@ -186,7 +191,9 @@ pub(crate) fn save_locked(dir: &Path, cfg: &Config) -> Result<((u128, u64), bool
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
         }
-        let mut f = opts.open(&tmp).map_err(|e| format!("写临时文件失败：{e}"))?;
+        let mut f = opts
+            .open(&tmp)
+            .map_err(|e| format!("写临时文件失败：{e}"))?;
         f.write_all(text.as_bytes())
             .map_err(|e| format!("写入失败：{e}"))?;
         f.sync_all().map_err(|e| format!("落盘失败：{e}"))?;
@@ -265,6 +272,9 @@ fn restrict(_path: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    // 测试先取默认值再按用例改字段，比写一长串结构体字面量更直观。
+    #![allow(clippy::field_reassign_with_default)]
+
     use super::*;
     use crate::core::Button;
 
@@ -277,24 +287,34 @@ mod tests {
                 let (dir, gate) = (&dir, &barrier);
                 scope.spawn(move || {
                     gate.wait();
-                    save_to(dir, &Config { cols, ..Default::default() }).unwrap();
+                    save_to(
+                        dir,
+                        &Config {
+                            cols,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
                 });
             }
         });
         let mut versions = backups(&dir);
         versions.push(dir.join("config.json"));
-        let mut cols: Vec<_> = versions.iter().map(|p| {
-            serde_json::from_slice::<Config>(&fs::read(p).unwrap()).unwrap().cols
-        }).collect();
+        let mut cols: Vec<_> = versions
+            .iter()
+            .map(|p| {
+                serde_json::from_slice::<Config>(&fs::read(p).unwrap())
+                    .unwrap()
+                    .cols
+            })
+            .collect();
         cols.sort();
         assert_eq!(cols, [1, 2, 3, 4, 5]);
     }
 
     fn tmp(tag: &str) -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "soul-float-test-{tag}-{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("soul-float-test-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         base
@@ -316,7 +336,8 @@ mod tests {
         cfg.theme = crate::core::Theme::Dark;
         cfg.mode = crate::core::Mode::Touch;
         cfg.cols = 3;
-        cfg.buttons.push(Button::with_arg("openUrl", "https://example.com"));
+        cfg.buttons
+            .push(Button::with_arg("openUrl", "https://example.com"));
         save_to(&dir, &cfg).unwrap();
         let l = load_from(&dir);
         assert_eq!(l.source, "file");
@@ -388,7 +409,11 @@ mod tests {
         assert_eq!(l.config.buttons.len(), 2);
         assert!(validate(&l.config).is_empty());
         assert!(!l.issues.is_empty(), "迁移必须告诉用户");
-        assert_eq!(fs::read_to_string(dir.join("config.json")).unwrap(), old, "读入不得改动原文件");
+        assert_eq!(
+            fs::read_to_string(dir.join("config.json")).unwrap(),
+            old,
+            "读入不得改动原文件"
+        );
     }
 
     #[cfg(unix)]
@@ -397,7 +422,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tmp("perm");
         save_to(&dir, &Config::default()).unwrap();
-        let mode = fs::metadata(dir.join("config.json")).unwrap().permissions().mode();
+        let mode = fs::metadata(dir.join("config.json"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
 
@@ -412,7 +440,11 @@ mod tests {
         let mut cfg = Config::default();
         cfg.buttons.push(Button::new("tab"));
         save_to(&dir, &cfg).unwrap();
-        assert_ne!(fingerprint(&dir), a, "写一次指纹就得变，否则外部改动检测不到");
+        assert_ne!(
+            fingerprint(&dir),
+            a,
+            "写一次指纹就得变，否则外部改动检测不到"
+        );
     }
 
     #[test]
@@ -423,7 +455,10 @@ mod tests {
         assert!(changed);
         assert_eq!(Some(fp), fingerprint(&dir), "rename 后指纹必须与返回值一致");
         let (fp2, changed2) = save_with_fingerprint(&dir, &cfg).unwrap();
-        assert!(!changed2, "内容一样就不该重写，否则一次没拖动的点击也会推进版本号");
+        assert!(
+            !changed2,
+            "内容一样就不该重写，否则一次没拖动的点击也会推进版本号"
+        );
         assert_eq!(Some(fp2), fingerprint(&dir));
         assert_eq!(backups(&dir).len(), 0, "内容没变不产生备份");
     }

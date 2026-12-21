@@ -18,6 +18,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
+    "style": "node scripts/style-check.mjs",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
     "smoke": "node scripts/smoke.mjs",
     "gui:check": "node scripts/gui-check.mjs",

@@ -119,6 +119,8 @@ Agents 面板支持识别本机安装的 Claude Code、Codex、DSH、WorkBuddy�
 
 hook 装上不等于一直有效：状态里会核对命令中的可执行文件是否还存在。文件被删或目录清空后，Agents 面板会把「安装」改成「修复」并显示旧路径。
 
+> 当前 13 个 Agent 的识别字段、三档来源、hook 事件、状态映射与 JSON 字段已冻结在 [docs/agents-contract.md](docs/agents-contract.md)。新增或升级来源时，同步改契约与快照测试。
+
 **撤回方式**（任选其一）：
 
 - 设置 → Agent →「Agents 接入」：点「移除 hook」只撤掉我们写入的条目（已采集的会话保留）；点「彻底清理…」两次确认后还会删除备份、`agents.json`、事件目录与安装记录。两者都会留下标记，App 下次启动不会再自动装回去。
@@ -217,12 +219,14 @@ node mcp/server.mjs --list      # 工具清单
 
 ```bash
 npm ci
-npm run check        # 构建 debug 二进制，再跑下面 6 层
+npm run check        # 先构建 debug 二进制，再跑 S1 与下面 6 层
+npm run style        # 只跑 S1 样式与静态检查（JSON / JS / CSS / rustfmt / clippy）
 ```
 
 | 层 | 命令 | 内容 |
 | --- | --- | --- |
 | 准备 | `cargo build --manifest-path src-tauri/Cargo.toml` | 刚构建的 debug 二进制 |
+| S1 | `node scripts/style-check.mjs` | JSON、JS 语法、CSS 变量与括号、`index.html` 引用、rustfmt、clippy |
 | L1 | `cargo test --manifest-path src-tauri/Cargo.toml` | 几何、配置、动作、Agents 状态等纯逻辑 |
 | L2 | `node scripts/smoke.mjs` | CLI、JSON 形状、配置校验 / 备份 / 迁移 |
 | L3 | `node scripts/gui-check.mjs` | 用真实前端代码在 Chrome 里渲染并点击（需要本机 Chrome） |
@@ -249,6 +253,7 @@ scripts/build-app.sh        组装 macOS .app 并做 ad-hoc 签名
 scripts/package.sh          打 universal zip / dmg 与 SHA256SUMS
 scripts/install.mjs         把 .app 装到 /Applications（可选）
 scripts/check.mjs           一条命令跑完自动校验
+scripts/style-check.mjs     JSON / JS / CSS / rustfmt / clippy 静态检查
 scripts/smoke.mjs / gui-check.mjs / e2e-agents.mjs / mcp-check.mjs / wiring-check.mjs
 mcp/server.mjs              stdio MCP 服务
 ```

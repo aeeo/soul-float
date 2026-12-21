@@ -74,28 +74,6 @@ pub fn requested() -> bool {
     requested_from(std::env::args().skip(1))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn v(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn 没有参数或只有申请权限时起窗口() {
-        assert!(!requested_from(v(&[])));
-        assert!(!requested_from(v(&["--request-permissions"])));
-    }
-
-    #[test]
-    fn 带子命令时只跑命令行() {
-        assert!(requested_from(v(&["--status"])));
-        assert!(requested_from(v(&["--request-permissions", "--status"])));
-        assert!(requested_from(v(&["--run", "maximize"])));
-    }
-}
-
 /// 跑命令行，返回退出码。
 pub fn run() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -269,7 +247,10 @@ pub fn run() -> i32 {
                 }
             },
             None => {
-                println!("{}", err("--window-minimize 需要窗口 id（先用 --windows 取）"));
+                println!(
+                    "{}",
+                    err("--window-minimize 需要窗口 id（先用 --windows 取）")
+                );
                 2
             }
         },
@@ -413,4 +394,26 @@ fn read_stdin() -> Result<String, String> {
         .read_to_string(&mut buf)
         .map_err(|e| format!("读取 stdin 失败：{e}"))?;
     Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn 没有参数或只有申请权限时起窗口() {
+        assert!(!requested_from(v(&[])));
+        assert!(!requested_from(v(&["--request-permissions"])));
+    }
+
+    #[test]
+    fn 带子命令时只跑命令行() {
+        assert!(requested_from(v(&["--status"])));
+        assert!(requested_from(v(&["--request-permissions", "--status"])));
+        assert!(requested_from(v(&["--run", "maximize"])));
+    }
 }
