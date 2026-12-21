@@ -131,7 +131,7 @@ hook 装上不等于一直有效：状态里会核对命令中的可执行文件
 
 `--agents-status` 查看接入状态，`--agents-sessions` 打印面板看到的完整会话列表。
 
-多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)；它不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都在这张表里。
+多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)，方案流程图见 [`docs/agent-integration-flow.md`](docs/agent-integration-flow.md)；它们不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都写在这两份文档里。
 
 ### 其它会话来源
 

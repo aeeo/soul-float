@@ -1,6 +1,6 @@
 # SoulFloat Agent 对接协议（v1）
 
-> 2026-12-21。当前行为基线见 [`agents-contract.md`](agents-contract.md)（冻结：只观察、不启动/托管 Agent、不装高频 hook）。本文件是后续多来源目标协议，不修改基线；任何行为变化先改基线、快照测试。界面与窗口动作见 [`README.md`](../README.md)；上游调研底稿不进仓库。
+> 2026-12-21。当前行为基线见 [`agents-contract.md`](agents-contract.md)（冻结：只观察、不启动/托管 Agent、不装高频 hook）。本文件是后续多来源目标协议，不修改基线；任何行为变化先改基线、快照测试。方案流程图见 [`agent-integration-flow.md`](agent-integration-flow.md)。界面与窗口动作见 [`README.md`](../README.md)；上游调研底稿不进仓库。
 >
 > 这是 v1 目标契约，不是“已接入”的说明。当前代码只实现 L0 与自有状态源（Claude / Codex hook、DSH 缓存）以及 WorkBuddy / WorkBuddy AI / Qoder 的自有读取；agentsview 尚未接入；Numbat、Open Island、Coucou、cmux 只作为 L2 规则参考，不作运行时。
 
