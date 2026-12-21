@@ -131,6 +131,8 @@ hook 装上不等于一直有效：状态里会核对命令中的可执行文件
 
 `--agents-status` 查看接入状态，`--agents-sessions` 打印面板看到的完整会话列表。
 
+多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)；它不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都在这张表里。
+
 ### 其它会话来源
 
 - **DSH**：只读 `~/.dsh/storages/session_projcache/sessions/*.json`（归档会话已过滤，子 Agent 会话不列，按宿主更新时间最多显示 50 条）。没有独立桌面窗口时，按进程识别 DSH（Windows 看 `dsh.exe` / `DeepSeek Harness.exe`，macOS 用 `pgrep` 匹配 `@deepseek-ai/dsh`），探测不可用才退回近 12 小时的会话。可用 `SOULFLOAT_DSH_DIR` 指向其他 profile。
