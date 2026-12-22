@@ -261,8 +261,8 @@ pub fn settings_rect(work: &Rect, strip: &Rect) -> Rect {
 }
 
 /// Agents 会话面板：贴条左侧、与工作区等高。
-/// 宽度以 352 为准（一屏能排下「标题 + 仓库 + 时长」），空间不够时先压窄，再夹进工作区。
-pub const AGENTS_W: f64 = 352.0;
+/// 宽度以 320 为准（一行放得下标题、状态与时长），空间不够时先压窄，再夹进工作区。
+pub const AGENTS_W: f64 = 320.0;
 pub const AGENTS_GAP: f64 = 8.0;
 /// 面板至少要有这么宽才放得下一条会话；再窄就不开，直接沿用只读数据。
 pub const AGENTS_MIN_W: f64 = 260.0;
@@ -1169,6 +1169,10 @@ mod tests {
 
     #[test]
     fn agents浮层贴条左侧且不越界() {
+        assert_eq!(
+            AGENTS_W, 320.0,
+            "面板宽度按 320 设计，改宽度要同步精简后的单行布局"
+        );
         for cols in 1..=COLS_MAX {
             let s = strip_rect(&work(), cols, Mode::Pc, Size::Md);
             let a = agents_rect(&work(), &s, 120.0);

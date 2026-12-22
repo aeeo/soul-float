@@ -866,27 +866,6 @@ fn close_agents(app: AppHandle, state: State<'_, Shared>) -> Result<(), String> 
     Ok(())
 }
 
-// Only the native desktop inventory can authorize activation. Session paths,
-// shell titles and cached transcripts are deliberately absent from this API.
-fn pick_agent_window<'a>(
-    rows: &'a [(&str, platform::WindowInfo)],
-    source: &str,
-    id: Option<&str>,
-    pid: Option<i32>,
-) -> Option<&'a platform::WindowInfo> {
-    if !crate::agents::is_known_source(source) {
-        return None;
-    }
-    rows.iter().find_map(|(key, w)| {
-        let matches = match (id, pid) {
-            (None, None) => true,
-            (Some(id), Some(pid)) => w.id == id && w.pid == pid,
-            _ => false,
-        };
-        (*key == source && matches).then_some(w)
-    })
-}
-
 /// 点 Agent 图标要切哪一扇窗、是显示还是隐藏。
 ///
 /// 条的窗口不抢焦点（macOS 是 non-activating panel，Windows 是 `focusable(false)`），
@@ -948,16 +927,6 @@ fn desktop_windows() -> Vec<(&'static str, platform::WindowInfo)> {
     }
 }
 
-#[tauri::command]
-fn activate_agent(source: String, id: Option<String>, pid: Option<i32>) -> Result<bool, String> {
-    let rows = desktop_windows();
-    let Some(w) = pick_agent_window(&rows, &source, id.as_deref(), pid) else {
-        return Ok(false);
-    };
-    window_focus(w.id.clone(), w.pid)?;
-    Ok(true)
-}
-
 /// 单击侧栏 Agent 图标：在本体窗口的前台 / 隐藏之间切换。
 /// 返回 `Some(true)` = 已切到前台，`Some(false)` = 已收起（最小化），`None` = 没有可操作的窗口。
 #[tauri::command]
@@ -990,37 +959,6 @@ fn toggle_agent(source: String) -> Result<Option<bool>, String> {
             Ok(Some(true))
         }
     }
-}
-
-#[test]
-fn activation_requires_a_verified_desktop_window() {
-    let make = |id: &str, pid| platform::WindowInfo {
-        id: id.into(),
-        pid,
-        app: "Code".into(),
-        title: "DSH – repo – Visual Studio Code".into(),
-        minimized: false,
-        focused: false,
-    };
-    let rows = [
-        ("other", make("0x10", 3)),
-        ("codex", make("0x11", 4)),
-        ("codex", make("0x12", 5)),
-    ];
-    assert!(pick_agent_window(&rows, "dsh", None, None).is_none());
-    assert!(pick_agent_window(&rows, "other", None, None).is_none());
-    assert_eq!(
-        pick_agent_window(&rows, "codex", None, None).unwrap().pid,
-        4
-    );
-    assert_eq!(
-        pick_agent_window(&rows, "codex", Some("0x12"), Some(5))
-            .unwrap()
-            .pid,
-        5
-    );
-    assert!(pick_agent_window(&rows, "codex", Some("0x12"), Some(4)).is_none());
-    assert!(pick_agent_window(&rows, "codex", Some("0x12"), None).is_none());
 }
 
 #[test]
@@ -1061,7 +999,7 @@ fn agent_toggle_hides_focused_window_and_shows_the_rest() {
     assert_eq!((w.id.as_str(), hide), ("0x14", false));
 }
 
-/// 面板「窗口」页：当前桌面可见窗口。
+/// 当前桌面可见窗口（CLI 与诊断用）。
 #[tauri::command]
 fn list_windows() -> Vec<platform::WindowInfo> {
     platform::list_windows()
@@ -1749,7 +1687,6 @@ pub fn run() {
             show_agent_todos,
             agent_hover,
             close_agents,
-            activate_agent,
             toggle_agent,
             list_windows,
             window_focus,

@@ -147,6 +147,7 @@ SoulFloat 只**观察**本机已经运行/安装的 Agent，不启动 Agent，�
 - WorkBuddy：`~/.workbuddy/workbuddy.db`；WorkBuddy AI：`~/.workbuddy-ai/workbuddy.db`。表 `sessions`，`deleted_at IS NULL`；标题优先 `custom_title` 再 `title`；时间取 `last_activity_at` / `updated_at` / `created_at` 的最大可用值。
 - Qoder：在应用数据根目录下依次找 `com.qoder.app.stable/main.sqlite`、`com.qodercn.app.stable/main.sqlite`、`Qoder/main.sqlite`、`Qoder CN/main.sqlite`。表 `chat_sessions`，过滤 `archived=0` 且 `deleted_at IS NULL`；时间取 `updated_at` / `created_at`。
 - 三个来源最多各 50 条，按时间降序；状态统一 `unknown`（库中没有可靠的实时回合状态）。
+- WorkBuddy / WorkBuddy AI / Qoder 的会话在界面不画状态点、不写「未知」，只在列表底部注明「本地会话库只读，没有实时状态。」（数据层仍是 `unknown`，不冒充其它状态）。
 - 只读打开，`busy_timeout=200ms`；缓存按主库与 `-wal` 的 mtime + size；读取失败保留上一轮结果。
 - 会话 id 前缀分别为 `workbuddy:`、`workbuddy-ai:`、`qoder:`；空标题显示「未命名会话」。
 

@@ -1,6 +1,6 @@
 //! Windows 动作实现：user32 窗口操作 + keybd_event / mouse_event / SendInput 注入。
 //!
-//! Windows 真机上验证过：AppBar 预留 / 启动链路 / 点「更多」卡死 / Agents 面板的窗口列表与
+//! Windows 真机上验证过：AppBar 预留 / 启动链路 / 点「更多」卡死 / Agents 图标的
 //! 切前台 / 最小化 / 关闭；**按键注入仍未实测**。
 //! 验收窗口功能前先把产物复制到工作区外——工作区里的 exe 会被宿主沙箱标成 Low 完整性，
 //! UIPI 会拒绝跨完整性窗口消息（错误 5），看起来像代码坏了。

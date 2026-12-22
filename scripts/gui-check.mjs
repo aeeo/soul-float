@@ -124,7 +124,6 @@ async function open(role, fixtures) {
               window.slowOnce = true;
               await new Promise(resolve => setTimeout(resolve, 850));
             }
-            if (cmd === 'activate_agent' && fixtures.failFocus) throw '未找到对应窗口';
             if (cmd === 'agent_apps_status' && !('agent_apps_status' in fixtures)) {
               return [
                 { id: 'codex', name: 'Codex', session: true, localSessions: false, installed: false, running: true },
@@ -1062,12 +1061,16 @@ const cardState = { ...STATE, agents_open: true, agents_source: 'codex' };
 }
 {
   const row={id:'0x42',pid:789,title:'独立窗口',minimized:true};
-  const {page,errs}=await open('agents',{get_state:{...cardState,platform:'windows'},get_agents:{sessions:[]},
-    activate_agent:true,agent_windows:[['codex',row],['dsh',{...row,id:'0x55'}]]});
-  ok(await page.locator('.desktop-window').count()===1,'无会话也可切回对应来源的独立窗口');
-  await page.click('.desktop-window');
-  const focus=(await calls(page,'activate_agent'))[0]?.args;
-  ok(focus?.source==='codex' && focus.id===row.id && focus.pid===row.pid && !errs.length,'唤回传递窗口与原进程编号',errs);
+  const {page,errs}=await open('agents',{get_state:{...cardState,platform:'windows',agents_source:'doubao'},
+    get_agents:{sessions:[]},
+    agent_windows:[['codex',row],['dsh',{...row,id:'0x55'}]]});
+  const text=await page.locator('.agents').textContent();
+  ok(await page.locator('.desktop-window').count()===0 && !text.includes('恢复窗口') && !text.includes('切换窗口'),
+    '悬停小窗不列窗口行，也不出现「恢复窗口」「切换窗口」');
+  ok(!(await calls(page,'agent_windows')).length,'悬停小窗不再轮询窗口清单');
+  ok((await page.locator('.empty').textContent()).includes('仅识别独立窗口'),
+    '无会话来源只提示点击图标切换窗口');
+  ok(!errs.length,'去掉窗口行后没有脚本错误',errs);
   await page.close();
 }
 {
@@ -1082,7 +1085,7 @@ const cardState = { ...STATE, agents_open: true, agents_source: 'codex' };
   await page.locator('[data-source=codex]').click();
   const toggles=await calls(page,'toggle_agent');
   ok(toggles.length===1 && toggles[0].args.source==='codex', '单击 agent 图标切换 Agent 本体窗口', toggles);
-  ok((await calls(page,'close_agents')).length===1 && !(await calls(page,'activate_agent')).length,
+  ok((await calls(page,'close_agents')).length===1,
     '切到本体窗口后收起我们自己的会话小窗', errs);
   ok(!errs.length, '单击 agent 图标没有脚本错误', errs);
   await page.close();
@@ -1183,9 +1186,26 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   await page.close();
 }
 {
-  const { page, errs } = await open('agents', { get_state: cardState, get_agents: sessionView, activate_agent: true });
-  await page.setViewportSize({ width: 352, height: 344 });
-  ok(await page.locator('.agent').count() === 2 && await page.locator('.detail').textContent() === '等待批准', '卡片仅列当前来源及详情');
+  const { page, errs } = await open('agents', { get_state: cardState, get_agents: sessionView });
+  await page.setViewportSize({ width: 320, height: 344 });
+  ok(await page.locator('.agent').count() === 2 &&
+    await page.locator('.agent').nth(1).locator('.stx').textContent() === '等待批准', '卡片仅列当前来源，详情压进单行');
+  ok(await page.locator('.count').count() === 0, '小窗右上角不显示会话数量');
+  const compact = await page.evaluate(() => {
+    const head = document.querySelector('.agents .head').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.agents .agent')].map(row => {
+      const box = row.getBoundingClientRect();
+      const parts = [...row.children].map(n => n.getBoundingClientRect());
+      return {
+        h: box.height,
+        spread: Math.max(...parts.map(p => p.top + p.height / 2)) -
+          Math.min(...parts.map(p => p.top + p.height / 2)),
+      };
+    });
+    return { headH: head.height, rows };
+  });
+  ok(compact.headH <= 28, '小窗标题栏压矮', compact);
+  ok(compact.rows.every(r => r.h < 34 && r.spread < 2), '会话项一行，单行高度不超过 34', compact.rows);
   ok(await page.locator('.agent').first().evaluate(b => b.classList.contains('working')) &&
     await page.locator('.section-title').count() === 0,
     '会话按来源给的顺序展示，不按状态跳来跳去');
@@ -1197,16 +1217,20 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok(cardHead.buttons.join(',') === '设置' && cardHead.foot === 0 && !cardHead.close,
     '会话小窗：右上角只有设置入口，关闭按钮与底栏已移除', cardHead);
   await page.locator('.agent').first().click();
-  ok(!(await calls(page, 'activate_agent')).length && !(await calls(page, 'focus_agent')).length &&
-    !(await calls(page, 'close_agents')).length, '没有准确标识的会话只读');
+  ok(!(await calls(page, 'focus_agent')).length && !(await calls(page, 'close_agents')).length,
+    '没有准确标识的会话只读');
   await emit(page, 'state', { ...cardState, agents_source: 'dsh' });
   ok(await page.locator('.session-title').isVisible() && await page.locator('.session-title').textContent() === dsh.title, '切换来源刷新卡片');
   await page.locator('.agent').first().click();
   ok(await page.locator('.readonly-note').isVisible() && !(await calls(page,'focus_agent')).length &&
-    !(await calls(page,'window_focus')).length && !(await calls(page,'activate_agent')).length,
-    'DSH CLI 不按标题或项目目录猜测窗口');
+    !(await calls(page,'window_focus')).length, 'DSH CLI 不按标题或项目目录猜测窗口');
   await emit(page, 'state', { ...cardState, agents_source: 'claude' });
   ok((await page.locator('.empty').textContent()).includes('接入'), '未接入时提示设置');
+  await emit(page, 'agents', { sessions: [], installed: [{ source: 'claude', events: ['SessionStart'] }], disabled: false });
+  ok((await page.locator('.empty').textContent()).includes('还没收到会话事件') &&
+    (await page.locator('.empty').textContent()).includes('历史不会回填'),
+    '已接入但没有 hook 事件时说明要新开会话，历史不会回填');
+  await emit(page, 'agents', sessionView);
   await emit(page, 'state', cardState);
   const long = { sessions: Array.from({ length: 50 }, (_, i) => ({ ...working, id: String(i), updatedAt: Date.now() })) };
   await emit(page, 'agents', long);
@@ -1268,6 +1292,22 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   await page.close();
 }
 {
+  const wb = { ...working, id: 'workbuddy:1', source: 'workbuddy', agent: 'WorkBuddy', title: 'WorkBuddy 会话', state: 'unknown', cwd: '/repo/wb', detail: null };
+  const { page, errs } = await open('agents', {
+    get_state: { ...cardState, agents_source: 'workbuddy' },
+    get_agents: { sessions: [wb], installed: [], disabled: false, storeAvailable: { workbuddy: true } },
+  });
+  ok(await page.locator('.agent').count() === 1 &&
+    await page.locator('.agent .dot').count() === 0 && await page.locator('.agent .stx').count() === 0,
+    'WorkBuddy 本地会话不画未知状态点和「未知」字样');
+  ok((await page.locator('.readonly-note').textContent()).includes('没有实时状态'),
+    'WorkBuddy 列表注明本地库没有实时状态');
+  ok(!(await page.locator('.agent').first().getAttribute('title')).includes('未知'),
+    'WorkBuddy 的 tooltip 也不再写「未知」');
+  ok(!errs.length, 'WorkBuddy 列表没有脚本错误', errs);
+  await page.close();
+}
+{
   const { page, errs } = await open('agents', {
     get_state: { ...cardState, agents_todo: true },
     get_agents: sessionView,
@@ -1275,8 +1315,9 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok(await page.locator('.agent').count() === 1 &&
     await page.locator('.session-title').textContent() === waiting.title &&
     await page.locator('h1').textContent() === 'Agent 待办' &&
-    await page.locator('.count').textContent() === '1',
-    '待办页只列全部来源里等你确认的会话');
+    await page.locator('.count').count() === 0,
+    '待办页只列全部来源里等你确认的会话，不显示数量');
+  ok(await page.locator('.agent .src').count() === 1, '待办是混合来源列表，单行仍保留来源名');
   ok(await page.locator('.desktop-window').count() === 0, '待办页不混入窗口列表');
   await emit(page, 'agents', { sessions: [working], installed: [], disabled: false });
   ok((await page.locator('.empty').textContent()).includes('没有需要你处理'), '待办页空状态说明什么会话会出现在这里');
@@ -1324,14 +1365,6 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok(errs.length === 0, '触摸模式：长按没有脚本报错', errs);
   await page.close();
 }
-{
-  const { page } = await open('agents', { get_state: cardState, get_agents: sessionView, failFocus: true,
-    agent_windows: [['codex', {id:'0x42',pid:2,title:'Codex'}]] });
-  await page.click('.desktop-window');
-  ok((await calls(page, 'show_toast'))[0]?.args.ok === false && !(await calls(page, 'close_agents')).length, '定位失败明确提示，保留卡片');
-  await page.close();
-}
-
 /* ---------------- 条按内容收紧、上下居中、没有白边 ---------------- */
 {
   const dark = { ...STATE, platform: 'windows', config: { ...CONFIG, theme: 'dark' } };

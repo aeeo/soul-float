@@ -208,13 +208,13 @@ pub fn run() -> i32 {
             println!("{}", ok(crate::agents::status()));
             0
         }
-        // 面板「会话」页看到的完整列表（hook 会话 + 现场读到的 DSH 会话）。
+        // 面板看到的完整会话列表（hook 会话 + 现场读到的 DSH 会话）。
         // 与界面同一份合并逻辑，脚本与验收直接读它，不用自己拼。
         "--agents-sessions" => {
             println!("{}", ok(crate::agents::sessions()));
             0
         }
-        // 面板「窗口」页的数据源：当前桌面上可见的顶层窗口。
+        // 当前桌面上可见的顶层窗口（窗口诊断与脚本用）。
         "--windows" => {
             println!("{}", ok(platform::list_windows()));
             0
@@ -368,10 +368,10 @@ pub fn run() -> i32 {
                  --agents-uninstall [claude|codex] 卸掉我们装的 hook\n\
                  --agents-clean                     卸 hook + 删备份与数据（彻底清理）\n\
                  --agents-status       hook 安装情况与 agents.json 概况\n\
-                 --agents-sessions     面板「会话」页看到的完整列表（hook + DSH）\n\
+                 --agents-sessions     面板看到的完整会话列表（hook + DSH）\n\
                  --agents-poll         收一轮事件并合并成 agents.json\n\
                  --agents-event <来源> <事件>  hook 用：把 stdin 落成一条事件\n\
-                 --windows             当前桌面可见窗口列表（面板「窗口」页的数据源）\n\
+                 --windows             当前桌面可见窗口列表\n\
                  --window-focus <id>   把指定窗口切到前台\n\
                  --window-minimize <id> 最小化 / 还原指定窗口\n\
                  --window-close <id>   请求关闭指定窗口\n\

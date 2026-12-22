@@ -1392,17 +1392,6 @@ async function renderAgents() {
   wrap.addEventListener('mouseleave', () => hovering(false));
   window.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 
-  let desktop = [], reading = false;
-  async function refreshWindows() {
-    if (reading || !state?.agents_open) return;
-    reading = true;
-    try {
-      desktop = await invoke('agent_windows', { available: false }) || [];
-      paint();
-    } catch (err) { console.warn(err); }
-    finally { reading = false; }
-  }
-
   function ago(ms) {
     if (!ms) return '';
     const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -1435,29 +1424,25 @@ async function renderAgents() {
     tick();
   }
 
-  // 后端只给 cwd，项目名取最后一段目录；取不到就归到「未标注项目」
-  function groupOf(s) {
-    const parts = String(s.cwd || '').split(/[\\/]/).filter(Boolean);
-    return parts.length ? parts[parts.length - 1] : '未标注项目';
-  }
+  // 这几个来源的本地库只能读到历史会话，没有真实回合状态：不画状态点，也不写「未知」。
+  const STATELESS = new Set(['workbuddy', 'workbuddy-ai', 'qoder']);
 
-  function sessionRow(s, index) {
+  function sessionRow(s, index, local, mixed) {
     const st = STATES[s.state] || STATES.unknown;
-    const dot = el('span', { className: 'dot ' + s.state, title: st });
-    const name = el('span', { className: 'session-title', text: s.title || s.id });
-    const meta = el('div', { className: 'meta' });
-    if (s.agent) meta.appendChild(el('span', { text: s.agent }));
-    meta.appendChild(el('span', { className: 'grp', text: groupOf(s) }));
+    const stateless = local && STATELESS.has(s.source) && s.state === 'unknown';
+    // 标题和详情压在同一条：详情最有用（比如「等待批准」），没有详情才退回状态名。
+    // 状态不能只靠颜色：色弱与截图里都要能读出来。
+    const stateText = s.detail || st;
     const at = ago(s.updatedAt);
-    if (at) meta.appendChild(el('span', { text: at, 'data-at': s.updatedAt }));
-    // 状态不能只靠颜色：色弱与截图里都要能读出来
-    meta.appendChild(el('span', { className: 'stx ' + s.state, text: st }));
     const row = el('div', {
-      className: 'agent ' + s.state, title: s.cwd || '',
+      className: 'agent ' + s.state,
+      title: [s.title, stateless ? '' : stateText, s.cwd].filter(Boolean).join('\n'),
     }, [
-      el('div', { className: 'line' }, [dot, name]),
-      s.detail ? el('div', { className: 'detail', text: s.detail }) : null,
-      meta,
+      stateless ? null : el('span', { className: 'dot ' + s.state, title: st }),
+      el('span', { className: 'session-title', text: s.title || s.id }),
+      mixed ? el('span', { className: 'src', text: s.agent || s.source || '' }) : null,
+      stateless ? null : el('span', { className: 'stx ' + s.state, text: stateText }),
+      at ? el('span', { className: 'at', text: at, 'data-at': s.updatedAt }) : null,
     ]);
     // 行错开出现只在前几行；超过八行就不再继续加延迟，免得最后一行等太久。
     row.style.setProperty('--i', String(Math.min(index, 8)));
@@ -1482,10 +1467,6 @@ async function renderAgents() {
     const rows = todo ? (view?.todoSessions || view?.sessions || []).filter(s => s.state === 'waiting') : sessionsOf(view, source);
     const local = meta.localSessions === true;
     const store = view?.storeAvailable?.[source];
-    const windows = todo ? [] : desktop
-      .filter(([key]) => key === source)
-      .map(([, w]) => w)
-      .sort((a, b) => (a.title || '').localeCompare(b.title || '') || a.id.localeCompare(b.id));
     const hook = todo ? undefined : view?.installed?.find(h => h.source === source);
     const mode = todo ? 'todo' : 'source:' + source;
     if (previous !== mode) shown = PAGE;
@@ -1493,7 +1474,6 @@ async function renderAgents() {
     const content = JSON.stringify([
       todo,
       rows.map(r => [r.id, r.state, r.title, r.cwd, r.detail, r.updatedAt, r.agent]),
-      windows.map(w => [w.id, w.title, w.minimized, w.pid]),
       hook, view?.disabled, view?.error, view?.storeAvailable, !!view, meta,
     ]);
     if (previous === mode && lastContent === content) return;
@@ -1503,7 +1483,6 @@ async function renderAgents() {
     previous = mode;
     const head = el('div', { className: 'head' }, [
       el('h1', { text: todo ? 'Agent 待办' : meta.name }),
-      el('span', { className: 'count', text: String(rows.length) }),
       todo
         ? el('button', { className: 'icon', text: '✕', title: '收起 (Esc)', onclick: close })
         : el('button', {
@@ -1516,20 +1495,6 @@ async function renderAgents() {
     ]);
     const list = el('div', { className: 'list' });
     let rowIndex = 0;
-    for (const w of windows) {
-      const row = el('button', { className: 'desktop-window', title: w.title,
-        onclick: async () => {
-          try {
-            if (!await invoke('activate_agent', { source, id: w.id, pid: w.pid })) {
-              throw new Error('窗口已关闭或已变化，请重新选择');
-            }
-            await close();
-          } catch (err) { toast(String(err), false); refreshWindows(); }
-        },
-      }, [el('span', { text: w.title }), el('small', { text: w.minimized ? '恢复窗口' : '切换窗口' })]);
-      row.style.setProperty('--i', String(Math.min(rowIndex++, 8)));
-      list.append(row);
-    }
     let note = todo ? undefined : hook?.problem;
     if (!todo && meta.session && !local && view?.disabled) note = '会话采集已关闭，可在设置里重新接入。';
     if (!rows.length && !note) {
@@ -1539,14 +1504,15 @@ async function renderAgents() {
           ? (local
             ? (store === false ? '未检测到 ' + meta.name + ' 的本地会话库。' : '暂无会话')
             : !hook?.events?.length
-              ? '尚未接入，请在设置里安装 hook，再重新打开会话。' : '暂无会话')
-          : windows.length ? '仅显示独立窗口，不采集会话状态。' : '未检测到该 Agent 的窗口。');
+              ? '尚未接入，请在设置里安装 hook，再重新打开会话。'
+              : '已接入 hook，但还没收到会话事件：请打开宿主新开一个会话（已有历史不会回填）。')
+          : '仅识别独立窗口，不采集会话状态；点击图标可显示或隐藏窗口。');
     }
     if (note) list.append(el('div', { className: 'empty', text: note }));
     // 会话顺序完全跟来源自己的顺序走，不再按状态把「等你」抽到最上面。
     // 只先渲染一页，点「加载更多」再加载下一批，避免一次把 50 条都挂进 DOM。
     const page = rows.slice(0, shown);
-    for (const row of page) list.append(sessionRow(row, rowIndex++));
+    for (const row of page) list.append(sessionRow(row, rowIndex++, local, todo));
     const loadMore = () => {
       if (shown >= rows.length) return;
       shown = Math.min(rows.length, shown + PAGE);
@@ -1560,9 +1526,11 @@ async function renderAgents() {
         onclick: loadMore,
       }));
     }
-    if ((todo || meta.session) && rows.length && !windows.length) {
+    if ((todo || meta.session) && rows.length) {
       list.append(el('div', { className: 'readonly-note',
-        text: '仅显示会话状态，无法定位具体的终端标签页。' }));
+        text: !todo && STATELESS.has(source)
+          ? '本地会话库只读，没有实时状态。'
+          : '仅显示会话状态，无法定位具体的终端标签页。' }));
     }
     wrap.replaceChildren(head, list);
     list.scrollTop = top;
@@ -1577,17 +1545,13 @@ async function renderAgents() {
     }
   }
   const events = await subscribe('state', e => {
-    const wasOpen = state?.agents_open;
     state = e.payload;
     paint();
-    if (!wasOpen) refreshWindows();
   });
   const initial = await invoke('get_state');
   state ??= initial;
   const agentEvents = await watchAgents(next => { view = next; paint(); });
   await reportReady('agents', events && agentEvents);
-  refreshWindows();
-  setInterval(refreshWindows, 3000);
 }
 
 async function renderToast() {
