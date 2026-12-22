@@ -1,14 +1,14 @@
-# SoulFloat · 灵魂悬浮条
+# SoulFloat · 灵魂侧边栏
 
-轻量级 Agent 切换工具与快捷侧边栏。查看 Codex 和 Claude Code 的进度，集中找出等你处理的会话。
+轻量级 Agent 切换工具与快捷侧边栏。查看 Codex、Claude Code 等 Agent 的进度，集中找出等你处理的会话。
 
 **macOS 14+ · Windows** · [AGPL-3.0-only](LICENSE) · [灵魂软件工厂](https://soul.wamodel.com/)
 
-[下载预览版](https://github.com/aeeo/soul-float/releases/latest) · [安装](#安装) · [在线体验](https://soul.wamodel.com/float/) · [提交需求](mailto:hearhear@foxmail.com)
+[下载预览版](https://github.com/aeeo/soul-float/releases/latest) · [在线体验](https://soul.wamodel.com/float/) · [从源码构建](#从源码构建) · [提交需求](mailto:hearhear@foxmail.com)
 
 [![SoulFloat 网页交互演示（示例数据）](docs/demo.gif)](https://soul.wamodel.com/float/)
 
-*动图取自网页演示，使用示例数据。点击图片可以亲自试用。*
+*网页交互演示，使用示例数据。点击图片可以亲自试用。*
 
 [![CI](https://github.com/aeeo/soul-float/actions/workflows/ci.yml/badge.svg)](https://github.com/aeeo/soul-float/actions/workflows/ci.yml)
 
@@ -19,27 +19,22 @@
 
 </details>
 
-## 它能做什么
+## 能做什么
 
-- **贴边条**：贴在主显示器右侧，高度按内容收紧并上下居中，内容放不下时铺满可用高度并纵向滚动。四档按键大小（电脑 40 / 48 / 56 / 64pt，触摸 56 / 64 / 72 / 80pt），电脑与触摸两种模式。
-- **默认 8 个常用项**：退出应用、最小化、最大化、关闭窗口、复制、粘贴、截屏、锁屏。其余动作用「更多」或设置里的按钮库添加，共 83 个动作、9 个分类。
-- **自定义**：快捷键、固定 App、网址、输入文字、运行脚本。点录入框直接按组合键，可起名、可固定到条上。
-- **编辑**：右键动作（触摸模式长按）进入编辑，拖动排序、点减号移除，点加号打开按钮库。底部程序图标点击进入设置；右键条上空白处可切换自动隐藏、显示已安装 Agent、打开设置与编辑。
-- **拖宽**：只有内容多到需要纵向滚动时，左侧中间才出现拖宽小条；按整列吸附到 1–5 列，松手才保存。多列时按钮按列从上到下、从右往左填充。
-- **自动隐藏**：默认关闭。开启后不占系统工作区，鼠标移到右缘展开，触摸模式轻点边缘把手。
-- **悬停提示**：显示完整名称或脚本内容，气泡宽度随内容收紧。macOS 的条是不抢焦点的面板，悬停靠全局鼠标监听，所以需要「辅助功能」权限。
-- **深浅主题**：浅色、深色、跟随系统。
-- **动效**：悬停高亮块跟随真实格子补间，提示气泡淡入淡出，面板与列表错开进场，设置里的标签与分段选择有滑动的选中块。可在设置里关掉；系统开启「减弱动态效果」时也会自动关闭（见下文）。
-- **Agent 区**：条上按来源显示运行中的 Agent，悬停预览会话小窗；单击切换 Agent 本体窗口（在前台就最小化，否则切到前台或从最小化还原）。「Agent 待办」只汇总所有来源里「等你」的会话。
-- **会话与窗口**：Agents 面板有会话、窗口两个签页。会话来自 Claude Code / Codex 的 hook、DSH 的只读缓存，以及 WorkBuddy / WorkBuddy AI / Qoder 的只读本地库；窗口列表来自系统窗口枚举，可在面板里切换 / 最小化 / 关闭。
-- **Windows 任务栏接管（默认关闭）**：设置 → Agent →「接管任务栏」打开后，隐藏独立 Agent 窗口的任务栏按钮，代价是它们也会从 Alt+Tab 消失；关闭开关或退出应用即恢复。默认关闭时一切保持原样。
-- **CLI 与 MCP**：同一套能力既能点，也能用命令和 MCP 工具（stdio）调用。
+- **贴边快捷条**：贴在主显示器右侧，高度按内容收紧并上下居中；内容放不下时铺满可用高度并纵向滚动。四档按键大小（电脑 40 / 48 / 56 / 64pt，触摸 56 / 64 / 72 / 80pt），电脑与触摸两种模式。
+- **83 个动作、9 个分类**：默认 8 个常用项（退出应用、最小化、最大化、关闭窗口、复制、粘贴、截屏、锁屏）。其余用「更多」或设置里的按钮库添加；可加快捷键、固定 App、网址、输入文字和运行脚本。
+- **编辑与拖宽**：右键动作（触摸模式长按）进入编辑，拖动排序、点减号移除，点加号打开按钮库。只有内容多到需要滚动时，左侧中间才显示拖宽小条；按整列吸附到 1–5 列，松手才保存。
+- **Agent 区**：条上按来源显示运行中的 Agent，悬停预览会话小窗，单击切换 Agent 本体窗口（在前台就最小化，否则切到前台或从最小化还原）。「Agent 待办」只汇总所有来源里「等你」的会话；13 个 Agent 的支持范围见 [Agent 支持地图](docs/agent-support.md)。
+- **窗口避让与自动隐藏**：Windows 向系统登记 AppBar；macOS 在窗口越过条时把它收窄到条左侧。自动隐藏默认关闭，开启后不占工作区，鼠标移到右缘展开，触摸模式轻点边缘把手。
+- **Windows 任务栏接管（默认关闭）**：设置 → Agent →「接管任务栏」打开后，隐藏独立 Agent 窗口的任务栏按钮，代价是它们也会从 Alt+Tab 消失；关闭开关或退出应用即恢复。
+- **外观与动效**：浅色、深色、跟随系统。悬停高亮、提示气泡、面板进场等动效可在设置里关掉；系统开启「减弱动态效果」时自动停用。
+- **CLI 与 MCP**：同一套能力既能点，也能用命令行和 stdio MCP 工具调用。
 
 ## 安装
 
 ### macOS：下载预览构建
 
-到 [Releases](https://github.com/aeeo/soul-float/releases/latest) 下载最新的 universal 预览（`.zip` 或 `.dmg`，同时含 Apple Silicon 与 Intel 的二进制），解压 / 拖入「应用程序」。
+到 [Releases](https://github.com/aeeo/soul-float/releases/latest) 下载最新的 universal 预览（`.zip` 或 `.dmg`，同时含 Apple Silicon 与 Intel 的二进制），解压 / 拖入「应用程序」。要求 macOS 14 或更高版本。
 
 这个预览构建**没有 Developer ID 签名，也没有公证**（只有 ad-hoc 签名）。首次打开会被 Gatekeeper 拦下：
 
@@ -47,45 +42,19 @@
 2. 启动后按提示授予「辅助功能」权限：系统设置 → 隐私与安全性 → 辅助功能 → 打开 SoulFloat 的开关。
 3. 因为签名身份是 ad-hoc，**更新版本后 macOS 可能认为它是另一个 App，需要重新允许并重新授权辅助功能**。如果授权开关是开的但动作仍报错，把 SoulFloat 从辅助功能列表里移除再重新添加。
 
-要求 macOS 14 或更高版本。
-
 ### Windows：下载预览构建
 
 到 [Releases](https://github.com/aeeo/soul-float/releases/latest) 下载 `SoulFloat-<版本>-windows-x64.zip`，解压后运行 `soul-float.exe`。需要 WebView2 Runtime（Windows 11 已内置；Windows 10 如缺失会弹窗提示并给出下载地址）。
 
 exe 未签名，SmartScreen 可能提示「Windows 已保护你的电脑」；选择「更多信息 → 仍要运行」。
 
-### 从源码构建
+发布页同时提供 `SHA256SUMS`；下载后可在文件所在目录运行 `shasum -a 256 -c SHA256SUMS --ignore-missing` 校验。
 
-需要 Rust 1.88+、Node.js 24+（MCP 服务与校验脚本用）以及系统构建工具；macOS 还需 Xcode 命令行工具。
+## 第一次使用
 
-```bash
-npm ci
-
-# macOS：产出 build/SoulFloat.app（当前架构，ad-hoc 签名）
-npm run build
-open build/SoulFloat.app
-
-# macOS：通用二进制（arm64 + x86_64）
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-npm run build -- --universal
-npm run app:install               # 可选：安装到 /Applications/SoulFloat.app 并启动
-
-# Windows（在 PowerShell / cmd 中）：产出 src-tauri\target\release\soul-float.exe
-npm run build
-.\src-tauri\target\release\soul-float.exe
-```
-
-`npm run app:install -- --help` 列出安装参数（`--dest`、`--no-open`、`--dry-run`、`--authorize`）。`--authorize` 会重置辅助功能 / 屏幕录制授权，普通重装不要加。
-
-打发布包：
-
-```bash
-npm run build -- --universal
-npm run package                   # dist/ 下生成 universal .zip、.dmg 与 SHA256SUMS
-```
-
-打 `v*` 标签会触发 `.github/workflows/release.yml`：先在 Windows 和 macOS 跑完整校验，再构建并发布 macOS universal、Windows x64 预览与 `SHA256SUMS`。
+1. 启动 SoulFloat。macOS 按提示授予「辅助功能」（详见[权限](#权限)）。
+2. 右键条上的动作（触摸模式长按）进入编辑：拖动排序，点加号打开按钮库。底部程序图标点击进入设置；右键条上空白处可切换自动隐藏、显示已安装 Agent、打开设置与编辑。
+3. 有 Agent 在运行时，条上会出现对应图标：悬停看会话小窗，单击切换窗口。侧栏默认只显示正在运行的 Agent；右键侧栏空白处可勾选「显示已安装的 Agent」，设置 → Agent →「Agent 管理」列出支持项与本机状态。
 
 ## 权限
 
@@ -101,15 +70,11 @@ SoulFloat 需要「辅助功能」权限来做这些事：执行按键类动作�
 
 窗口列表的标题来自系统窗口信息；没有「屏幕录制」权限时，标题可能为空，列表也可能不完整。核心动作不依赖它。
 
-## 动效与「减弱动态效果」
-
-系统开启「减弱动态效果」（macOS：辅助功能 → 显示 → 减弱动态效果；Windows：设置 → 辅助功能 → 视觉效果 → 动画效果）时，SoulFloat 会停用所有位移与淡入淡出，无论应用里的动效开关是什么状态。也可以在设置 → 通用 → 外观里把「动效」单独关掉：状态变化仍然保留，只是不再播放补间。悬停高亮块、提示气泡、Agents 面板、设置面板和列表进场都遵守同一个开关。
-
 ## Agent 接入
 
-Agents 面板支持识别本机安装的 Claude Code、Codex、DSH、WorkBuddy、WorkBuddy AI、Qoder、Trae、OpenCode、DeepAI Code、豆包、千问、Kimi、Windsurf 等 Agent 的独立窗口。Claude Code / Codex 的会话状态通过 hook 采集；DSH 读只读会话缓存；WorkBuddy / WorkBuddy AI / Qoder 读只读本地会话库。没有会话来源的 Agent 只显示窗口，不虚构状态。Agent 图标只从本机应用包读取，缺失时显示应用名；仓库不打包任何 Agent 图标。
+Agents 面板有「会话」「窗口」两个签页。会话状态来自 Claude Code / Codex 的 hook，以及 DSH、WorkBuddy、WorkBuddy AI、Qoder 的只读本机数据；其余支持的 Agent 只做窗口识别与切换，不虚构会话状态。完整的地图、来源和限制见 [Agent 支持地图](docs/agent-support.md)，事件与字段的当前基线见 [docs/agents-contract.md](docs/agents-contract.md)。
 
-侧栏默认只显示正在运行的 Agent。右键侧栏空白处勾选「显示已安装的 Agent」后，已安装但未运行的也会列出来。设置 → Agent →「Agent 管理」列出支持项以及它们在本机的安装 / 运行状态。
+侧栏默认只显示正在运行的 Agent。右键侧栏空白处勾选「显示已安装的 Agent」后，已安装但未运行的也会列出来。Agent 图标只从本机应用包读取，缺失时显示应用名；仓库不打包任何 Agent 图标。
 
 ### 会话状态
 
@@ -128,72 +93,22 @@ Agents 面板支持识别本机安装的 Claude Code、Codex、DSH、WorkBuddy�
 
 **第一次正常启动 App 时（之前没有卸载或清理过），会自动把 hook 写进两个宿主的配置文件**，不用手动安装：
 
-- `~/.claude/settings.json`：在 `hooks` 里加入 `SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt`、`StopFailure`、`SessionEnd` 七个事件。
-- `~/.codex/hooks.json`：加入 `SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt` 五个事件。
+- `~/.claude/settings.json`：`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt`、`StopFailure`、`SessionEnd` 七个事件。
+- `~/.codex/hooks.json`：`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt` 五个事件。
 
-每个事件调用一次 `soul-float --agents-event <来源> <事件>`（记录的是安装当时可执行文件的绝对路径）。宿主发生事件时，CLI 把事件原子写入状态目录；App 每秒读取并更新会话状态。写入前会先备份原文件（同目录的 `settings.<毫秒>.json.bak` / `hooks.<毫秒>.json.bak`，最多保留 10 份）；只增删包含 `--agents-event` 的条目，文件里其他内容原样保留；遇到解析不了的坏文件会报错，一个字节都不改。如果配置文件原本不存在，会新建并在 `install.json` 里记下。
-
-hook 装上不等于一直有效：状态里会核对命令中的可执行文件是否还存在。文件被删或目录清空后，Agents 面板会把「安装」改成「修复」并显示旧路径。
-
-> 当前 13 个 Agent 的识别字段、三档来源、hook 事件、状态映射与 JSON 字段已冻结在 [docs/agents-contract.md](docs/agents-contract.md)。新增或升级来源时，同步改契约与快照测试。
+每个事件调用一次 `soul-float --agents-event <来源> <事件>`（记录的是安装当时可执行文件的绝对路径）。写入前会先备份原文件（同目录，最多保留 10 份）；只增删包含 `--agents-event` 的条目，文件里其他内容原样保留；遇到解析不了的坏文件会报错，一个字节都不改。hook 装上后会核对命令里的可执行文件是否还存在：文件被删或目录清空后，Agents 面板会把「安装」改成「修复」。完整契约与状态映射见 [docs/agents-contract.md](docs/agents-contract.md)。
 
 **撤回方式**（任选其一）：
 
 - 设置 → Agent →「Agents 接入」：点「移除 hook」只撤掉我们写入的条目（已采集的会话保留）；点「彻底清理…」两次确认后还会删除备份、`agents.json`、事件目录与安装记录。两者都会留下标记，App 下次启动不会再自动装回去。
 - 命令行：`soul-float --agents-uninstall`（两个来源；只撤一个用 `--agents-uninstall claude` 或 `--agents-uninstall codex`）；`soul-float --agents-clean` 彻底清理全部来源的 hook、备份与采集数据。
-- 手动：从两个配置文件里删掉命令包含 `--agents-event` 的 hook 条目，再删除状态目录里的 `agents.json`、`agents/`、`install.json`。手动删完条目后 App 下次启动会以为没装过而重新写入，所以要先运行 `soul-float --agents-uninstall`（它负责撤条目并写入 `agents.off` 标记，保留已采集数据），或手动在状态目录里创建 `agents.off`。
+- 手动：从两个配置文件里删掉命令包含 `--agents-event` 的 hook 条目，再删除状态目录里的 `agents.json`、`agents/`、`install.json`。手动删完条目后 App 下次启动会以为没装过而重新写入，所以要先运行 `soul-float --agents-uninstall`，或手动在状态目录里创建 `agents.off`。
 
 卸载或彻底清理之后想重新启用：运行 `soul-float --agents-install`（可带来源名），或在 Agents 面板 / 设置里点「安装 / 修复」。清除标记后又恢复「首次启动自动安装」。
 
 `--agents-status` 查看接入状态，`--agents-sessions` 打印面板看到的完整会话列表。
 
-多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)，方案流程图见 [`docs/agent-integration-flow.md`](docs/agent-integration-flow.md)；它们不改变当前冻结契约，当前 13 家各用哪个来源、目标到哪一档、哪些能力还不能声明，都写在这两份文档里。
-
-### Agent 支持地图（长期维护）
-
-2026-12-21 预研后，agentsview 判定 **no-go**：对当前 13 家只有 OpenCode 是净新增；Qoder 换源会丢会话，WorkBuddy 也需额外过滤；而且不启后台服务时拿不到会话标题。它不再作为 L1 后端。**本表同时列出当前 13 家和其它主流 Agent，明确支持与不支持。**
-
-**当前 13 家**
-
-| Agent | 接入方式 | 等级 | 能看到 | 看不到 / 不支持的原因 |
-| --- | --- | --- | --- | --- |
-| Claude Code | hook（7 个事件） | L3 六态 | 会话列表、干活、等你、完成、被卡住 | — |
-| Codex | hook（5 个事件） | L3 六态 | 会话列表、干活、等你、完成、被卡住 | 没有 `SessionEnd`，会话结束后的清理不完整 |
-| DSH | 只读缓存 | L3 五态 | 会话列表、干活、等你、完成 | 没有“被卡住” |
-| WorkBuddy | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 已否决 |
-| WorkBuddy AI | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 未收录它 |
-| Qoder | 本地 SQLite | L1 | 会话列表 / 历史 | 没有实时状态；agentsview 换源会丢会话 |
-| Trae | 仅窗口 | L0 | 窗口识别 / 切换 | 会话数据不是可读的明文格式 |
-| OpenCode | 仅窗口 | L0 | 窗口识别 / 切换 | agentsview 已否决；没有实时状态；要历史需另立单家只读适配 |
-| DeepAI Code | 仅窗口 | L0 | 窗口识别 / 切换 | 没有可用会话来源 |
-| 豆包 | 仅窗口 | L0 | 窗口识别 / 切换 | 没有可用会话来源 |
-| 千问 | 仅窗口 | L0 | 窗口识别 / 切换 | 桌面版没有来源；Qwen Code 是另一个 CLI |
-| Kimi | 仅窗口 | L0 | 窗口识别 / 切换 | 本机没有可用会话数据；Kimi Work 不是当前这个 Kimi |
-| Windsurf | 仅窗口 | L0 | 窗口识别 / 切换 | 本机没有可用会话数据；agentsview 已否决 |
-
-**其它主流 Agent（当前未接入）**
-
-| Agent | 仍缺什么 / 现状 | 当前结论 |
-| --- | --- | --- |
-| Kimi Code | 有“开始 / 提交 / 权限 / 结束”事件；不在当前 13 家 | 暂不接；要接按 L3 五态、另立 id |
-| Qwen Code | 同上 | 暂不接；要接按 L3 五态、另立 id |
-| Copilot CLI | 有权限和结束；缺明确的中断 / 失败事件 | 暂不接；最多五态 |
-| Devin CLI | 有权限和结束；缺明确的中断 / 失败事件 | 暂不接；最多五态 |
-| Qoder CLI | Claude 风格 hook；和 Qoder 桌面不是同一个能力 | 暂不接；不能算桌面版 |
-| Cline CLI | 有完成 / 失败事件，但没有权限请求 | 暂不接；缺“等你” |
-| Gemini CLI | 没有权限请求和失败事件 | 不支持 L3；最多 L2 |
-| Cursor | 没有权限请求和失败事件 | 不支持 L3；最多 L2 |
-| Grok Build | 只有权限被拒，没有权限请求；没有失败事件 | 不支持 L3；最多 L2 |
-| Antigravity | 只有工具和停止事件 | 最多 L2 |
-| Aider | 没有生命周期 hook，只有历史 | 不支持 L3；最多做档案 / 窗口 |
-
-事件名和版本会变，以各家当前 hooks 文档和 [Numbat 覆盖表](https://github.com/perplexityai/numbat/blob/main/docs/agent-coverage.md) 为准。新增或升级 Agent 时更新本表，接新事件时同步改协议、契约与测试；不要再用 agentsview 做统一档案源。
-
-### 其它会话来源
-
-- **DSH**：只读 `~/.dsh/storages/session_projcache/sessions/*.json`（归档会话已过滤，子 Agent 会话不列，按宿主更新时间最多显示 50 条）。没有独立桌面窗口时，按进程识别 DSH（Windows 看 `dsh.exe` / `DeepSeek Harness.exe`，macOS 用 `pgrep` 匹配 `@deepseek-ai/dsh`），探测不可用才退回近 12 小时的会话。可用 `SOULFLOAT_DSH_DIR` 指向其他 profile。
-- **WorkBuddy / WorkBuddy AI / Qoder**：只读本地 SQLite 会话库（WorkBuddy 的 `workbuddy.db`、Qoder 的 `main.sqlite`），不写库。库被宿主占用或写坏时保留上一轮结果。没有可靠的实时状态，统一显示「未知」。
-- **Trae**：暂只识别独立窗口，不采集会话（本机数据不是可读的明文库）。
+多来源融合与能力分级的目标协议见 [`docs/agent-integration-protocol.md`](docs/agent-integration-protocol.md)，方案流程图见 [`docs/agent-integration-flow.md`](docs/agent-integration-flow.md)；它们不改变当前冻结契约。
 
 ## 数据路径
 
@@ -271,7 +186,39 @@ node mcp/server.mjs --list      # 工具清单
 }
 ```
 
-不设 `SOULFLOAT_BIN` 时，按 `src-tauri/target/release`、`build/SoulFloat.app`、`src-tauri/target/debug` 的顺序找二进制。提供的工具是：`soul_float_status`、`soul_float_actions`、`soul_float_config_get`、`soul_float_config_validate`、`soul_float_config_set`、`soul_float_config_reset`、`soul_float_run`。`soul_float_run` 会真的操作前台窗口或系统，执行前请确认动作 id 与参数；失败会通过工具结果的 `isError` 返回，不会让服务崩溃。MCP 依赖 `@modelcontextprotocol/server`，测试还需要 `@modelcontextprotocol/client` 与 `playwright-core`，都声明在 `package.json` / `package-lock.json` 里。
+不设 `SOULFLOAT_BIN` 时，按 `src-tauri/target/release`、`build/SoulFloat.app`、`src-tauri/target/debug` 的顺序找二进制。提供的工具是：`soul_float_status`、`soul_float_actions`、`soul_float_config_get`、`soul_float_config_validate`、`soul_float_config_set`、`soul_float_config_reset`、`soul_float_run`。`soul_float_run` 会真的操作前台窗口或系统，执行前请确认动作 id 与参数；失败会通过工具结果的 `isError` 返回，不会让服务崩溃。
+
+## 从源码构建
+
+需要 Rust 1.88+、Node.js 24+（MCP 服务与校验脚本用）以及系统构建工具；macOS 还需 Xcode 命令行工具。
+
+```bash
+npm ci
+
+# macOS：产出 build/SoulFloat.app（当前架构，ad-hoc 签名）
+npm run build
+open build/SoulFloat.app
+
+# macOS：通用二进制（arm64 + x86_64）
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm run build -- --universal
+npm run app:install               # 可选：安装到 /Applications/SoulFloat.app 并启动
+
+# Windows（在 PowerShell / cmd 中）：产出 src-tauri\target\release\soul-float.exe
+npm run build
+.\src-tauri\target\release\soul-float.exe
+```
+
+`npm run app:install -- --help` 列出安装参数（`--dest`、`--no-open`、`--dry-run`、`--authorize`）。`--authorize` 会重置辅助功能 / 屏幕录制授权，普通重装不要加。
+
+打发布包：
+
+```bash
+npm run build -- --universal
+npm run package                   # dist/ 下生成 universal .zip、.dmg 与 SHA256SUMS
+```
+
+打 `v*` 标签会触发 `.github/workflows/release.yml`：先在 Windows 和 macOS 跑完整校验，再构建并发布 macOS universal、Windows x64 预览与 `SHA256SUMS`。
 
 ## 开发与校验
 
