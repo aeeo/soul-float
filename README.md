@@ -1,13 +1,23 @@
-# SoulFloat（灵魂悬浮条）
+# SoulFloat · 灵魂悬浮条
+
+轻量级 Agent 切换工具与快捷侧边栏。查看 Codex 和 Claude Code 的进度，集中找出等你处理的会话。
+
+**macOS 14+ · Windows** · [AGPL-3.0-only](LICENSE) · [灵魂软件工厂](https://soul.wamodel.com/)
+
+[下载 macOS 预览版](https://github.com/aeeo/soul-float/releases/latest) · [安装](#安装) · [在线体验](https://soul.wamodel.com/float/) · [提交需求](mailto:hearhear@foxmail.com)
+
+[![SoulFloat 网页交互演示（示例数据）](docs/demo.gif)](https://soul.wamodel.com/float/)
+
+*动图取自网页演示，使用示例数据。点击图片可以亲自试用。*
 
 [![CI](https://github.com/aeeo/soul-float/actions/workflows/ci.yml/badge.svg)](https://github.com/aeeo/soul-float/actions/workflows/ci.yml)
-[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 
-一个贴在屏幕右侧的桌面快捷条：常用动作、窗口控制和本机 AI Agent 会话收在一条随时可用的侧边栏里。Tauri 2 + Rust，macOS 与 Windows 共用一套实现。宽度可拖成 1–5 列；常驻时主动给其他窗口让出空间，也可以自动收成屏幕边缘的一条细线。
+<details>
+<summary>查看设置面板与侧边栏截图</summary>
 
 ![SoulFloat 界面预览（示例数据）](docs/preview.png)
 
-> 预览图用仓库里的界面代码渲染，数据为示例；实际外观会随主题、平台和系统材质变化。
+</details>
 
 ## 它能做什么
 
