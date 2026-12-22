@@ -4,7 +4,7 @@
 
 **macOS 14+ · Windows** · [AGPL-3.0-only](LICENSE) · [灵魂软件工厂](https://soul.wamodel.com/)
 
-[下载 macOS 预览版](https://github.com/aeeo/soul-float/releases/latest) · [安装](#安装) · [在线体验](https://soul.wamodel.com/float/) · [提交需求](mailto:hearhear@foxmail.com)
+[下载预览版](https://github.com/aeeo/soul-float/releases/latest) · [安装](#安装) · [在线体验](https://soul.wamodel.com/float/) · [提交需求](mailto:hearhear@foxmail.com)
 
 [![SoulFloat 网页交互演示（示例数据）](docs/demo.gif)](https://soul.wamodel.com/float/)
 
@@ -49,6 +49,12 @@
 
 要求 macOS 14 或更高版本。
 
+### Windows：下载预览构建
+
+到 [Releases](https://github.com/aeeo/soul-float/releases/latest) 下载 `SoulFloat-<版本>-windows-x64.zip`，解压后运行 `soul-float.exe`。需要 WebView2 Runtime（Windows 11 已内置；Windows 10 如缺失会弹窗提示并给出下载地址）。
+
+exe 未签名，SmartScreen 可能提示「Windows 已保护你的电脑」；选择「更多信息 → 仍要运行」。
+
 ### 从源码构建
 
 需要 Rust 1.88+、Node.js 24+（MCP 服务与校验脚本用）以及系统构建工具；macOS 还需 Xcode 命令行工具。
@@ -79,7 +85,7 @@ npm run build -- --universal
 npm run package                   # dist/ 下生成 universal .zip、.dmg 与 SHA256SUMS
 ```
 
-打 `v*` 标签会触发 `.github/workflows/release.yml`：先在 Windows 和 macOS 跑完整校验，再构建并发布 universal 预览与 `SHA256SUMS`。Windows 首发只提供源码构建，没有二进制附件。
+打 `v*` 标签会触发 `.github/workflows/release.yml`：先在 Windows 和 macOS 跑完整校验，再构建并发布 macOS universal、Windows x64 预览与 `SHA256SUMS`。
 
 ## 权限
 
@@ -288,7 +294,7 @@ npm run style        # 只跑 S1 样式与静态检查（JSON / JS / CSS / rustf
 
 所有测试都用临时目录，不打开真实窗口，不执行真实系统动作，也不碰真实用户配置；完整日志在 `build/check/run.log`。单独的脚本也可以按上表逐条运行。
 
-GitHub Actions 的 `ci.yml` 在 `macos-latest` 与 `windows-latest` 上跑同一套 `npm run check`；`release.yml` 在 `v*` 标签上先复用这套测试，再构建 universal 预览并发布。macOS 打包、ad-hoc 签名、安装器与发版脚本都在本仓库的 `scripts/` 里。
+GitHub Actions 的 `ci.yml` 在 `macos-latest` 与 `windows-latest` 上跑同一套 `npm run check`；`release.yml` 在 `v*` 标签上先复用这套测试，再构建 macOS universal 与 Windows x64 预览并发布。macOS 打包、ad-hoc 签名、安装器与发版脚本都在本仓库的 `scripts/` 里。
 
 ## 目录
 
