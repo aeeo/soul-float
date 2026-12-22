@@ -328,6 +328,6 @@ mcp/server.mjs              stdio MCP 服务
 
 SoulFloat 以 [AGPL-3.0-only](LICENSE)（GNU Affero General Public License v3.0 only）发布，版权行：Copyright (C) 2026 aeeo。
 
-- 源码：[github.com/aeeo/soul-float](https://github.com/aeeo/soul-float)。每个发布 tag 都指向对应的完整源码；当前首发标签是 [v0.1.0](https://github.com/aeeo/soul-float/tree/v0.1.0)，也可直接下载 GitHub 为该 tag 生成的 [源码归档](https://github.com/aeeo/soul-float/archive/refs/tags/v0.1.0.tar.gz)。
+- 源码：[github.com/aeeo/soul-float](https://github.com/aeeo/soul-float)。每个发布 tag 都指向对应的完整源码；最新标签是 [v0.1.1](https://github.com/aeeo/soul-float/tree/v0.1.1)，也可直接下载 GitHub 为该 tag 生成的 [源码归档](https://github.com/aeeo/soul-float/archive/refs/tags/v0.1.1.tar.gz)。
 - 如果你分发修改版，AGPL 要求同时提供完整对应源码（包括你对它的修改）并保留许可声明。
 - 第三方许可与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；Lucide 图标的 ISC 声明也保留在 `web/icons.js` 文件头。

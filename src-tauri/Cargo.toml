@@ -1,6 +1,6 @@
 [package]
 name = "soul-float"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.88"
 description = "桌面右侧贴边快捷条：常用快捷键与动作一键直达"
