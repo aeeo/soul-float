@@ -2,12 +2,12 @@
 
 > 2026-12-21。当前行为基线见 [`agents-contract.md`](agents-contract.md)（冻结：只观察、不启动/托管 Agent、不装高频 hook）。本文件是后续多来源目标协议，不修改基线；任何行为变化先改基线、快照测试。方案流程图见 [`agent-integration-flow.md`](agent-integration-flow.md)。界面与窗口动作见 [`README.md`](../README.md)；上游调研底稿不进仓库。
 >
-> 这是 v1 目标契约，不是“已接入”的说明。当前代码只实现 L0 与自有状态源（Claude / Codex hook、DSH 缓存）以及 WorkBuddy / WorkBuddy AI / Qoder 的自有读取；**agentsview 已于 2026-12-21 预研后判定 no-go，不再作为 L1 目标或运行时**；Numbat、Open Island、Coucou、cmux 只作为 L2 规则参考，不作运行时。
+> 这是 v1 目标契约，不是“已接入”的说明。当前代码只实现 L0 与自有状态源（Claude / Codex hook 与本地历史兜底、DSH 缓存）以及 WorkBuddy / WorkBuddy AI / Qoder 的自有读取；**agentsview 已于 2026-12-21 预研后判定 no-go，不再作为 L1 目标或运行时**；Numbat、Open Island、Coucou、cmux 只作为 L2 规则参考，不作运行时。
 
 ## 1. 目标
 
 - 保留现有能力：13 家应用的窗口识别与切换、Claude / Codex 的六态状态机（均含 blocked）、DSH 的只读缓存状态（五态）、WorkBuddy / WorkBuddy AI / Qoder 的只读会话、Agent 待办。
-- L1 只保留现有自有读取（DSH / WorkBuddy / WorkBuddy AI / Qoder）；不引入通用档案源。要新增 L1 必须单独评估，不能依赖常驻 daemon、监听端口或内部 SQLite 表结构。新来源的钩子规则参考 Numbat / Open Island / Coucou / cmux 的回合边界与权限事件；Claude / Codex 的自有 hook 与 DSH 缓存保留。
+- L1 只保留现有自有读取（DSH / WorkBuddy / WorkBuddy AI / Qoder，以及 Claude / Codex 的本地历史只读兜底）；不引入通用档案源。新增通用的 L1 来源必须单独评估，不能依赖常驻 daemon 或监听端口。Claude / Codex 历史兜底明确依赖宿主当前的本地格式（Codex `state_*.sqlite`、Claude `projects/*.jsonl`），宿主改格式就读不到，算空来源。新来源的钩子规则参考 Numbat / Open Island / Coucou / cmux 的回合边界与权限事件；Claude / Codex 的自有 hook 与 DSH 缓存保留。
 - 一条会话可以由多个来源拼成，但每项能力都要声明等级：**有档案不等于有实时状态，有事件不等于有“完成”**。
 - 只观察，不启动、不托管 Agent；不装 `PreToolUse` / `PostToolUse` 等高频 hook。
 - 不拿 CLI 的接入能力冒充桌面版能力；CLI 与桌面版使用不同的 `agentId`。
@@ -34,7 +34,7 @@
 | 等级 | 名称 | 会话面板能看到 | 不能声明 | 来源 |
 | --- | --- | --- | --- | --- |
 | **L0** | 窗口 | 识别、切换、最小化、关闭；没有会话列表 | 任何会话状态 | soul-float 窗口层 |
-| **L1** | 档案 | 会话列表、标题、目录、时间、历史、搜索、用量 | 正在干活、等待确认、完成、被卡住 | 现有自有读取（DSH / WorkBuddy / WorkBuddy AI / Qoder）；不设通用档案源 |
+| **L1** | 档案 | 会话列表、标题、目录、时间、历史、搜索、用量 | 正在干活、等待确认、完成、被卡住 | 自有读取（DSH / WorkBuddy / WorkBuddy AI / Qoder）+ Claude / Codex 本地历史兜底；不设通用档案源 |
 | **L2** | 实时事件 | 会话开始/结束、提问、权限事件；最多推出干活 / 空闲 / 等待 / 未知 | **完成、被卡住**；没有显式权限事件时不能算等待；不装工具级事件 | Numbat / Open Island / Coucou / cmux 的规则参考 |
 | **L3** | 回合状态 | 干活 / 空闲 / 完成 / 等待 / 未知；有中断语义时含被卡住 | 控制 / 审批（本版不做） | 自有 hook + 状态机；DSH 用自有缓存，只有五态 |
 
@@ -123,8 +123,8 @@
 
 | id | 名称 | L1 档案（自有读取） | L2 事件规则（参考） | L3 回合状态（自有） | 现状 → 目标 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `claude` | Claude Code | 不接档案 | 不叠加 | 有：7 个事件（含 Interrupt / StopFailure / SessionEnd） | L3（六态）→ L3（保留） | 保留现有 hook/状态机；不叠 Numbat |
-| `codex` | Codex | 不接档案 | 不叠加 | 有：5 个事件（含 Interrupt；无 SessionEnd） | L3（六态）→ L3（保留） | 保留现有 hook/状态机，不叠 Numbat |
+| `claude` | Claude Code | 本地历史兜底（只读，unknown） | 不叠加 | 有：7 个事件（含 Interrupt / StopFailure / SessionEnd） | L3（六态）→ L3（保留） | 保留现有 hook/状态机；不叠 Numbat |
+| `codex` | Codex | 本地历史兜底（只读，unknown） | 不叠加 | 有：5 个事件（含 Interrupt；无 SessionEnd） | L3（六态）→ L3（保留） | 保留现有 hook/状态机，不叠 Numbat |
 | `dsh` | DSH | 自有缓存（projcache） | — | 有：自有缓存五态（无 blocked） | L3（五态）→ L3（保留） | 保留 projcache 等待/完成判断；持久会话目录兜底；不叠 Numbat |
 | `workbuddy` | WorkBuddy | 自有 SQLite | — | — | L1（自有）→ L1（保留） | agentsview no-go；不换源 |
 | `workbuddy-ai` | WorkBuddy AI | 自有 SQLite | — | — | L1（自有）→ L1（保留） | 第三方无；保留现有读取 |
@@ -161,7 +161,7 @@
 
 ### 6.3 扩展池
 
-- **L1**：不设通用档案源；当前仅保留现有自有读取。OpenCode 历史若要做，单独立项读本地库。
+- **L1**：不设通用档案源；保留现有自有读取和 Claude / Codex 本地历史兜底。OpenCode 历史若要做，单独立项读本地库。
 - **L2 候选**：Numbat / Open Island / Coucou / cmux 的其余规则参考来源只按回合边界/权限事件接入，不宣称完成/被卡住。
 - **L3**：v1 只有 Claude / Codex 与 DSH 自有缓存。新增 L3 必须能拿到显式 `Stop` / `Interrupt` / `StopFailure` 语义，或自有缓存能明确证明回合关闭，并真机验证。
 - **控制 / 审批**：不在 v1；当前契约只观察，不启动、不托管 Agent。
@@ -183,7 +183,7 @@
 - **不新增外部运行时**：agentsview 已否决；自有代码按 AGPL-3.0-only。
 - **L2 规则参考，不作运行时**：Numbat（Apache-2.0）、Open Island（GPL-3.0）、Coucou（MIT）、cmux（GPL-3.0-or-later + 部分 BUSL）。只参考数据/行为，不拷代码；只装回合边界/权限事件，不装工具级事件。
 - **agentsview（no-go）**：2026-12-21 预研实测：对当前 13 家净新增只有 OpenCode；Qoder 换源会丢当前会话，WorkBuddy 默认会漏 one-shot；无 daemon 时拿不到标题，带标题的 `session list` 会自启 daemon/监听端口。不得再把它作为统一档案后端；只有上游未来提供版本化、无 daemon、只读、带标题的列表接口时才重新评估。
-- **Numbat**：只作 L2 规则参考，不安装它的整套钩子；静态取证不接入 L1，L1 保持现有自有读取。它没有“完成/被卡住”的承诺不变。
+- **Numbat**：只作 L2 规则参考，不安装它的整套钩子；静态取证不接入 L1，L1 保持现有自有读取（含 Claude / Codex 历史兜底）。它没有“完成/被卡住”的承诺不变。
 - **自有 L3**：Claude 7 个事件（`SessionStart`、`UserPromptSubmit`、`PermissionRequest`、`Stop`、`Interrupt`、`StopFailure`、`SessionEnd`）；Codex 5 个事件（含 `Interrupt`、无 `SessionEnd`）；不增加逐工具事件；`working` 超时降级 `unknown`，绝不冒充完成。
 - **DSH 自有缓存**：保留 working / waiting / done / idle / unknown 与 10 分钟 done 窗口、30 分钟 working stale、近 12 小时运行兜底；不产出 blocked。
 - **当前仍由我们自己维护**：窗口层、Claude / Codex hook、DSH 缓存、WorkBuddy / WorkBuddy AI / Qoder SQLite 读取、L2 通用安装器、融合/状态机与验收。

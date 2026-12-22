@@ -72,7 +72,7 @@ SoulFloat 需要「辅助功能」权限来做这些事：执行按键类动作�
 
 ## Agent 接入
 
-悬停小窗只列当前来源的会话，不列窗口行；窗口切换由单击 Agent 图标完成。会话状态来自 Claude Code / Codex 的 hook，以及 DSH、WorkBuddy、WorkBuddy AI、Qoder 的只读本机数据；其余支持的 Agent 只做窗口识别与切换，不虚构会话状态。完整的地图、来源和限制见 [Agent 支持地图](docs/agent-support.md)，事件与字段的当前基线见 [docs/agents-contract.md](docs/agents-contract.md)。
+悬停小窗只列当前来源的会话，不列窗口行；窗口切换由单击 Agent 图标完成。会话状态来自 Claude Code / Codex 的 hook，以及 DSH、WorkBuddy、WorkBuddy AI、Qoder 的只读本机数据；Claude Code / Codex 的旧会话还会从它们自己的本地历史只读兜底。其余支持的 Agent 只做窗口识别与切换，不虚构会话状态。完整的地图、来源和限制见 [Agent 支持地图](docs/agent-support.md)，事件与字段的当前基线见 [docs/agents-contract.md](docs/agents-contract.md)。
 
 侧栏默认只显示正在运行的 Agent。右键侧栏空白处勾选「显示已安装的 Agent」后，已安装但未运行的也会列出来。Agent 图标只从本机应用包读取，缺失时显示应用名；仓库不打包任何 Agent 图标。
 
@@ -272,7 +272,7 @@ mcp/server.mjs              stdio MCP 服务
 - Windows 的条不抢焦点（`focusable(false)`）：焦点不在条上时 Esc 不作用于编辑 / 拖动 / 会话小窗，请点空白或「完成」退出。默认保留任务栏按钮与 Alt+Tab；打开「接管任务栏」后独立 Agent 窗口会从两者中隐藏，关闭开关或退出即恢复。
 - Windows 上 DSH 进程按可执行文件名（`dsh.exe` / `DeepSeek Harness.exe`）识别；裸 `node.exe` 形态的 CLI 暂不显示 DSH 图标。
 - WorkBuddy / WorkBuddy AI / Qoder 没有可靠的实时状态（数据状态为 `unknown`，界面不画状态点/文字，仅在底部说明）；Trae 只显示独立窗口，不采集会话。
-- Claude Code / Codex 的会话只来自 hook，不读桌面端历史：已有的会话不会补出现在列表里；接入后要新开会话并让宿主触发 hook，列表才会出现记录。
+- Claude Code / Codex 的实时状态仍只来自 hook；旧会话从宿主本地历史只读兜底（Codex 的 `state_*.sqlite`、Claude 的 `projects/*.jsonl`）。历史会话的数据状态是 `unknown`，列表不画状态点，本机没有历史文件就不显示；hook 未到达时也能看到历史。
 - DSH 会话不列 `subagent.identity` 非空的子 Agent 会话；不带该字段的 Orca 辅助 ACP 会话可能没有标题，按 cwd 兜底显示。
 - macOS 的「最小化」连点时，当前应用窗口收完后会继续收下一个应用的最前窗口；其他窗口动作不会跨应用。启动后系统里可能多出一个属于本进程的 500×500 屏外隐藏窗口，它不显示在屏幕上，也不影响功能。
 - 「退出应用」动作在 macOS 发 ⌘Q，在 Windows 发 Alt+F4（关掉的是前台窗口，不保证整个应用退出）；它不是系统强制退出。

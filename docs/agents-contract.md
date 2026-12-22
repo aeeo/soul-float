@@ -44,7 +44,7 @@ SoulFloat 只**观察**本机已经运行/安装的 Agent，不启动 Agent，�
 | 只读会话来源 `LOCAL_SESSION_SOURCES` | `dsh`, `workbuddy`, `workbuddy-ai`, `qoder` | 只读宿主文件；不装 hook |
 | 仅窗口 | 其余 7 个 | 只有进程/窗口识别和窗口切换 |
 
-`session=true` 的来源恰好是上面 6 个；`localSessions=true` 的来源恰好是 4 个只读来源。
+`session=true` 的来源恰好是上面 6 个；`localSessions=true` 的来源恰好是 4 个只读来源。hook 来源另有只读本地历史兜底（见 5.4a），不改变 `LOCAL_SESSION_SOURCES` / `localSessions`。
 
 ## 4. Hook 接入
 
@@ -151,15 +151,23 @@ SoulFloat 只**观察**本机已经运行/安装的 Agent，不启动 Agent，�
 - 只读打开，`busy_timeout=200ms`；缓存按主库与 `-wal` 的 mtime + size；读取失败保留上一轮结果。
 - 会话 id 前缀分别为 `workbuddy:`、`workbuddy-ai:`、`qoder:`；空标题显示「未命名会话」。
 
+### 5.4a Claude / Codex 本地历史兜底
+
+- 只作 hook 的兜底：同一 id 在 `agents.json` 里已有 hook 会话时，以 hook 为准（hook 状态机与排序时间都不变）。历史会话 `state=unknown`、`history=true`，不计入待办。
+- Codex：在 `$CODEX_HOME`（默认 `~/.codex`）找版本号最大的 `state_<n>.sqlite`，读 `threads` 表的 `id, name, title, cwd, updated_at_ms / updated_at`；`archived=0` 且 `thread_source` 为 `user` 或空（跳过子代理 / guardian / voice 等）；`name` 优先，其次 `title`（截断 80 字），空则用 cwd 目录名。
+- Claude Code：在 `$CLAUDE_CONFIG_DIR`（默认 `~/.claude`）的 `projects/**/*.jsonl` 找历史，递归最多 3 层，跳过 `subagents/` 目录和 `agent-*.jsonl`（旧版子代理）；最多取最近修改的 100 个文件。标题优先 `type=summary` 的 `summary`，否则第一条非 `isMeta` / `isSidechain` 的 user 文本（逐块过滤以 `<` 开头的文本），再退回 cwd 目录名；只读每个文件前 200 行；文件 mtime 作为 `updatedAt`。
+- 只读：SQLite 只读打开（busy_timeout 200ms）；缓存按 path+mtime+size；读不到 / 格式变了就当空，不写宿主文件。历史来源与其它来源一样最多 50 条。
+- JSON：`history` 为 true 时输出，false 时省略。界面对 `history=true` 的行不画状态点、不写「未知」，列表底部注明「含本地历史会话：只读，没有实时状态。」。
+
 ### 5.5 合并规则
 
-- 完整会话表 = `agents.json` 中已落盘的 hook 会话 + 现场读到的 DSH / WorkBuddy / WorkBuddy AI / Qoder 会话。
-- 同一个 id 以落盘数据为准；只读来源按 DSH、WorkBuddy、WorkBuddy AI、Qoder 的顺序追加。
+- 完整会话表 = `agents.json` 中已落盘的 hook 会话 + 现场读到的 DSH / WorkBuddy / WorkBuddy AI / Qoder 会话 + Codex / Claude 本地历史会话。
+- 同一个 id 以落盘数据为准；现场来源按 DSH、WorkBuddy、WorkBuddy AI、Qoder、Codex 历史、Claude 历史的顺序追加。
 - 前端「待办」取合并后全部 `waiting`，不按展示上限截断；`storeAvailable` 标明只读库是否存在。
 
 ## 6. JSON 字段（序列化名）
 
-- `AgentSession`：`id`, `source`, `agent`, `sessionId`, `title`, `cwd`, `state`, `updatedAt`, `detail`（无值时不输出）。
+- `AgentSession`：`id`, `source`, `agent`, `sessionId`, `title`, `cwd`, `state`, `updatedAt`, `detail`（无值时不输出）, `history`（仅历史会话输出 true）。
 - `AgentsFile`：`schemaVersion`（当前 1）, `updatedAt`, `sessions`。
 - `InstalledSource`：`source`, `configPath`, `exists`, `events`, `stale`, `problem`（无值时不输出）。
 - `StatusReport`：`agentsPath`, `eventsDir`, `pendingEvents`, `file`, `installed`, `disabled`, `off`, `stateDir`。

@@ -616,7 +616,7 @@ async function renderStrip() {
       const meta = agentMeta(source);
       const rows = sessionsOf(agents, source);
       const open = (appStatus || []).some(s => s.id === source && s.running);
-      const hasState = Object.keys(STATES).find(k => rows.some(row => row.state === k));
+      const hasState = Object.keys(STATES).find(k => rows.some(row => row.state === k && !row.history));
       const status = meta.session
         ? (hasState || (open ? 'open' : 'unknown'))
         : (open ? 'open' : 'closed');
@@ -1429,7 +1429,7 @@ async function renderAgents() {
 
   function sessionRow(s, index, local, mixed) {
     const st = STATES[s.state] || STATES.unknown;
-    const stateless = local && STATELESS.has(s.source) && s.state === 'unknown';
+    const stateless = s.history === true || (local && STATELESS.has(s.source) && s.state === 'unknown');
     // 标题和详情压在同一条：详情最有用（比如「等待批准」），没有详情才退回状态名。
     // 状态不能只靠颜色：色弱与截图里都要能读出来。
     const stateText = s.detail || st;
@@ -1473,7 +1473,7 @@ async function renderAgents() {
     // 焦点变化（focused 字段）不参与内容比较：否则每次切窗口都整块重绘列表。
     const content = JSON.stringify([
       todo,
-      rows.map(r => [r.id, r.state, r.title, r.cwd, r.detail, r.updatedAt, r.agent]),
+      rows.map(r => [r.id, r.state, r.title, r.cwd, r.detail, r.updatedAt, r.agent, r.history === true]),
       hook, view?.disabled, view?.error, view?.storeAvailable, !!view, meta,
     ]);
     if (previous === mode && lastContent === content) return;
@@ -1505,7 +1505,7 @@ async function renderAgents() {
             ? (store === false ? '未检测到 ' + meta.name + ' 的本地会话库。' : '暂无会话')
             : !hook?.events?.length
               ? '尚未接入，请在设置里安装 hook，再重新打开会话。'
-              : '已接入 hook，但还没收到会话事件：请打开宿主新开一个会话（已有历史不会回填）。')
+              : '已接入 hook，但还没收到会话事件；也没读到本地历史会话。请打开宿主新开一个会话。')
           : '仅识别独立窗口，不采集会话状态；点击图标可显示或隐藏窗口。');
     }
     if (note) list.append(el('div', { className: 'empty', text: note }));
@@ -1527,10 +1527,16 @@ async function renderAgents() {
       }));
     }
     if ((todo || meta.session) && rows.length) {
+      const hasHistory = rows.some(r => r.history === true);
+      const noHook = !local && !hook?.events?.length;
       list.append(el('div', { className: 'readonly-note',
-        text: !todo && STATELESS.has(source)
-          ? '本地会话库只读，没有实时状态。'
-          : '仅显示会话状态，无法定位具体的终端标签页。' }));
+        text: !todo && hasHistory
+          ? (noHook
+            ? '尚未接入 hook：当前显示本地历史会话（只读，没有实时状态）。'
+            : '含本地历史会话：只读，没有实时状态。')
+          : !todo && STATELESS.has(source)
+            ? '本地会话库只读，没有实时状态。'
+            : '仅显示会话状态，无法定位具体的终端标签页。' }));
     }
     wrap.replaceChildren(head, list);
     list.scrollTop = top;

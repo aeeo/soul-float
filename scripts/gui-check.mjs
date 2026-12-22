@@ -1132,6 +1132,13 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok(await page.locator('.agent-todo .badge').textContent() === '1', 'Agent 待办只数等你确认的会话');
   await emit(page, 'agents', { sessions: [working] });
   ok(await codex.getAttribute('data-status') === 'working', '卡片关闭时更新状态点');
+  await emit(page, 'agents', { sessions: [
+    { ...working, id: 'codex:done', state: 'done' },
+    { ...working, id: 'codex:old', state: 'unknown', history: true },
+  ] });
+  ok(await codex.getAttribute('data-status') === 'done' &&
+    (await codex.getAttribute('aria-label')).includes('已完成'),
+    '来源汇总不被历史行的 unknown 抢走，hook 的 done 仍是状态点');
   ok(await page.locator('.agent-todo .badge').isHidden(), '没有等待会话时待办角标隐藏');
   await emit(page, 'agents', sessionView);
   await page.locator('.agent-todo').click();
@@ -1228,8 +1235,8 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok((await page.locator('.empty').textContent()).includes('接入'), '未接入时提示设置');
   await emit(page, 'agents', { sessions: [], installed: [{ source: 'claude', events: ['SessionStart'] }], disabled: false });
   ok((await page.locator('.empty').textContent()).includes('还没收到会话事件') &&
-    (await page.locator('.empty').textContent()).includes('历史不会回填'),
-    '已接入但没有 hook 事件时说明要新开会话，历史不会回填');
+    (await page.locator('.empty').textContent()).includes('也没读到本地历史会话'),
+    '已接入但没有 hook 事件且没有历史时，提示新开会话');
   await emit(page, 'agents', sessionView);
   await emit(page, 'state', cardState);
   const long = { sessions: Array.from({ length: 50 }, (_, i) => ({ ...working, id: String(i), updatedAt: Date.now() })) };
@@ -1305,6 +1312,31 @@ const emit = (page, name, payload) => page.evaluate(([name, payload]) => window.
   ok(!(await page.locator('.agent').first().getAttribute('title')).includes('未知'),
     'WorkBuddy 的 tooltip 也不再写「未知」');
   ok(!errs.length, 'WorkBuddy 列表没有脚本错误', errs);
+  await page.close();
+}
+{
+  const live = { ...working, id: 'codex:live', source: 'codex', state: 'working', title: '实时会话', updatedAt: Date.now() };
+  const old = {
+    ...working, id: 'codex:old', source: 'codex', state: 'unknown', title: '历史会话',
+    updatedAt: Date.now() - 86400000, history: true,
+  };
+  const { page, errs } = await open('agents', {
+    get_state: cardState,
+    get_agents: { sessions: [live, old], installed: [{ source: 'codex', events: ['SessionStart'] }], disabled: false },
+  });
+  const histRow = page.locator('.agent').filter({ hasText: '历史会话' });
+  ok(await page.locator('.agent').count() === 2 && await histRow.count() === 1, 'hook 会话与历史会话同列');
+  ok(await histRow.locator('.dot').count() === 0 && await histRow.locator('.stx').count() === 0,
+    '历史会话不画未知状态点和「未知」字样');
+  ok(!(await histRow.getAttribute('title')).includes('未知'), '历史会话的 tooltip 也不写「未知」');
+  ok(await page.locator('.agent').filter({ hasText: '实时会话' }).locator('.dot').count() === 1,
+    '有 hook 状态的同一来源会话仍显示状态点');
+  ok((await page.locator('.readonly-note').textContent()).includes('含本地历史会话'),
+    '列表底部说明含本地历史会话');
+  await emit(page, 'agents', { sessions: [old], installed: [], disabled: false });
+  ok((await page.locator('.readonly-note').textContent()).includes('尚未接入 hook'),
+    '只有历史会话时仍提示 hook 未接入');
+  ok(!errs.length, '历史会话列表没有脚本错误', errs);
   await page.close();
 }
 {

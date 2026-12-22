@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -323,6 +323,13 @@ pub struct AgentSession {
     pub updated_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// 从宿主本地历史库读到的旧会话：只读展示，没有实时回合状态。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub history: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn default_schema() -> u32 {
@@ -662,6 +669,7 @@ fn apply_one(
         state: mapped_or_unknown(mapped),
         updated_at: at,
         detail,
+        history: false,
     };
     if s.session_id == "anonymous" {
         s.detail = Some(format!("事件缺少 session_id（{name}）"));
@@ -1008,20 +1016,26 @@ fn drop_if_created_and_empty(config: &Path) -> bool {
     effectively_empty(&root) && fs::remove_file(config).is_ok()
 }
 
-fn claude_config_path() -> PathBuf {
+fn claude_home_dir() -> PathBuf {
     non_empty_env("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| home_dir().map(|h| h.join(".claude")))
         .unwrap_or_else(|| PathBuf::from(".claude"))
-        .join("settings.json")
 }
 
-fn codex_config_path() -> PathBuf {
+fn claude_config_path() -> PathBuf {
+    claude_home_dir().join("settings.json")
+}
+
+fn codex_home_dir() -> PathBuf {
     non_empty_env("CODEX_HOME")
         .map(PathBuf::from)
         .or_else(|| home_dir().map(|h| h.join(".codex")))
         .unwrap_or_else(|| PathBuf::from(".codex"))
-        .join("hooks.json")
+}
+
+fn codex_config_path() -> PathBuf {
+    codex_home_dir().join("hooks.json")
 }
 
 fn config_path_for(source: &str) -> Result<PathBuf, String> {
@@ -1758,6 +1772,7 @@ fn dsh_session_from_raw(stem: &str, raw: &DshRaw, updated: u64, now: u64) -> Age
         state,
         updated_at: if order_at > 0 { order_at } else { updated },
         detail,
+        history: false,
     }
 }
 
@@ -1885,9 +1900,20 @@ where
     match read(path) {
         Ok(rows) => {
             let mut guard = DB_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            guard
-                .get_or_insert_with(HashMap::new)
-                .insert(path.to_path_buf(), (stamp, rows.clone()));
+            let map = guard.get_or_insert_with(HashMap::new);
+            map.insert(path.to_path_buf(), (stamp, rows.clone()));
+            // Claude 的历史是很多个 JSONL 文件，旧路径不能永远攒在内存里：
+            // 超过上限时按文件 mtime 只留最新的 1024 条。
+            if map.len() > 2048 {
+                let mut recent: Vec<(u64, PathBuf)> = map
+                    .iter()
+                    .map(|(p, (s, _))| (s.main_mtime, p.clone()))
+                    .collect();
+                recent.sort_unstable_by_key(|b| std::cmp::Reverse(b.0));
+                let keep: HashSet<PathBuf> =
+                    recent.into_iter().take(1024).map(|(_, p)| p).collect();
+                map.retain(|p, _| keep.contains(p));
+            }
             rows
         }
         Err(_) => {
@@ -1951,6 +1977,7 @@ fn workbuddy_sessions_from_db(path: &Path, source: &str) -> Result<Vec<AgentSess
             state: "unknown".to_string(),
             updated_at: updated.max(0) as u64,
             detail: None,
+            history: false,
         });
     }
     Ok(out)
@@ -1998,6 +2025,7 @@ fn qoder_sessions_from_db(path: &Path) -> Result<Vec<AgentSession>, String> {
             state: "unknown".to_string(),
             updated_at: updated.max(0) as u64,
             detail: None,
+            history: false,
         });
     }
     Ok(out)
@@ -2072,6 +2100,250 @@ fn qoder_sessions() -> Vec<AgentSession> {
         out.extend(cached_db_sessions(&path, qoder_sessions_from_db));
     }
     out
+}
+
+// ---------------------------------------------------------------------------
+// Claude / Codex 本地历史会话（只读兜底）
+//
+// hook 只记录接入后的回合；宿主自己的历史库里有更早的会话。这里照 WorkBuddy 的
+// 只读方式旁听：读不到就返回空，不写宿主文件；状态一律 unknown（历史记录
+// 不能冒充实时回合状态）。同一个 id 如果已经有 hook 会话，合并时以 hook 为准。
+// ---------------------------------------------------------------------------
+
+/// 每个来源最多扫描这么多份历史文件（解析结果按 path+mtime+size 缓存）。
+const CLAUDE_HISTORY_SCAN: usize = 100;
+/// 每个 Claude 历史文件只读前面这么多行找标题/cwd，避免大 transcript 拖慢巡检。
+const CLAUDE_HISTORY_LINES: usize = 200;
+
+/// Codex 的会话索引库：`$CODEX_HOME/state_<n>.sqlite`，优先版本号最大的一个。
+fn codex_state_db_paths_in(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<(u32, PathBuf)> = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Some(version) = name
+            .strip_prefix("state_")
+            .and_then(|s| s.strip_suffix(".sqlite"))
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+            found.push((version, entry.path()));
+        }
+    }
+    found.sort_by_key(|b| std::cmp::Reverse(b.0));
+    found.into_iter().map(|(_, path)| path).collect()
+}
+
+fn codex_state_db_paths() -> Vec<PathBuf> {
+    codex_state_db_paths_in(&codex_home_dir())
+}
+
+fn codex_history_sessions_from_db(path: &Path) -> Result<Vec<AgentSession>, String> {
+    let conn = open_readonly_db(path)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id,
+                    COALESCE(NULLIF(TRIM(name), ''), NULLIF(TRIM(title), ''), ''),
+                    COALESCE(cwd, ''),
+                    COALESCE(NULLIF(updated_at_ms, 0), updated_at * 1000, 0)
+             FROM threads
+             WHERE COALESCE(archived, 0) = 0
+               AND COALESCE(thread_source, '') IN ('', 'user')
+             ORDER BY COALESCE(NULLIF(updated_at_ms, 0), updated_at * 1000, 0) DESC, id DESC
+             LIMIT ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![SESSION_LIMIT as i64], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let agent = agent_name("codex").to_string();
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, title, cwd, updated) = row.map_err(|e| e.to_string())?;
+        if id.trim().is_empty() {
+            continue;
+        }
+        out.push(AgentSession {
+            id: format!("codex:{id}"),
+            source: "codex".to_string(),
+            agent: agent.clone(),
+            session_id: id,
+            title: if title.trim().is_empty() {
+                default_title(&cwd, "codex")
+            } else {
+                shorten(&title, 80)
+            },
+            cwd,
+            state: "unknown".to_string(),
+            updated_at: updated.max(0) as u64,
+            detail: None,
+            history: true,
+        });
+    }
+    Ok(out)
+}
+
+fn codex_history_sessions() -> Vec<AgentSession> {
+    // 只看版本号最大的那一份索引库：旧版残留不补位，免得已经清掉的会话又冒出来。
+    let Some(path) = codex_state_db_paths().into_iter().next() else {
+        return Vec::new();
+    };
+    cached_db_sessions(&path, codex_history_sessions_from_db)
+}
+
+fn collect_claude_history_files(dir: &Path, depth: usize, out: &mut Vec<(u64, u64, PathBuf)>) {
+    if depth > 3 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            if entry.file_name().to_string_lossy() == "subagents" {
+                continue;
+            }
+            collect_claude_history_files(&entry.path(), depth + 1, out);
+        } else if ft.is_file() && entry.path().extension().and_then(|s| s.to_str()) == Some("jsonl")
+        {
+            if entry.file_name().to_string_lossy().starts_with("agent-") {
+                continue;
+            }
+            let (mtime, size) = file_stamp(&entry.path());
+            if size > 0 {
+                out.push((mtime, size, entry.path()));
+            }
+        }
+    }
+}
+
+fn claude_content_text(v: &Value) -> String {
+    let pieces: Vec<&str> = match v {
+        Value::String(s) => vec![s.as_str()],
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => Vec::new(),
+    };
+    // 逐块过滤：有的文件先塞一块 <system-reminder>，不能因此把后面的真提示词也丢掉。
+    pieces
+        .into_iter()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('<'))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn claude_history_from_file(path: &Path) -> Result<Vec<AgentSession>, String> {
+    let Some(session_id) = path.file_stem().and_then(|s| s.to_str()) else {
+        return Ok(Vec::new());
+    };
+    if session_id.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let reader = BufReader::new(file);
+    let mut summary: Option<String> = None;
+    let mut prompt: Option<String> = None;
+    let mut cwd = String::new();
+    for (i, line) in reader.lines().enumerate() {
+        if i >= CLAUDE_HISTORY_LINES {
+            break;
+        }
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if cwd.is_empty() {
+            if let Some(c) = v.get("cwd").and_then(Value::as_str) {
+                cwd = c.trim().to_string();
+            }
+        }
+        match v.get("type").and_then(Value::as_str).unwrap_or("") {
+            "summary" => {
+                if summary.is_none() {
+                    summary = v
+                        .get("summary")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string);
+                }
+            }
+            "user"
+                if prompt.is_none()
+                    && !v.get("isMeta").and_then(Value::as_bool).unwrap_or(false)
+                    && !v
+                        .get("isSidechain")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false) =>
+            {
+                if let Some(content) = v.pointer("/message/content").or_else(|| v.get("content")) {
+                    let text = claude_content_text(content);
+                    if !text.is_empty() {
+                        prompt = Some(text);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let (updated, _) = file_stamp(path);
+    let title = summary
+        .or(prompt)
+        .map(|t| shorten(&t, 80))
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| default_title(&cwd, "claude"));
+    Ok(vec![AgentSession {
+        id: format!("claude:{session_id}"),
+        source: "claude".to_string(),
+        agent: agent_name("claude").to_string(),
+        session_id: session_id.to_string(),
+        title,
+        cwd,
+        state: "unknown".to_string(),
+        updated_at: updated,
+        detail: None,
+        history: true,
+    }])
+}
+
+fn claude_history_sessions_in(projects: &Path) -> Vec<AgentSession> {
+    let mut files = Vec::new();
+    collect_claude_history_files(projects, 0, &mut files);
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+    files.truncate(CLAUDE_HISTORY_SCAN);
+    let mut out = Vec::new();
+    for (_, _, path) in files {
+        out.extend(cached_db_sessions(&path, claude_history_from_file));
+    }
+    sort_sessions(&mut out);
+    out
+}
+
+fn claude_history_sessions() -> Vec<AgentSession> {
+    claude_history_sessions_in(&claude_home_dir().join("projects"))
 }
 
 fn local_store_available() -> BTreeMap<String, bool> {
@@ -2169,19 +2441,25 @@ pub fn view() -> AgentsView {
     }
 }
 
-/// 面板要看的完整会话表 = 落盘的 hook 会话 + 现场读到的 DSH 会话。
+/// 现场读到的会话（DSH / 本地库 / 历史兜底）并进落盘的 hook 会话。
 /// 同一个 id 以落盘数据为准（hook 事件比缓存旁听更准）。
-fn sessions_with_live(persisted: &[AgentSession], now: u64) -> Vec<AgentSession> {
-    let mut sessions = persisted.to_vec();
-    let mut live = dsh_sessions(now);
-    live.extend(workbuddy_sessions());
-    live.extend(qoder_sessions());
-    for live in live {
-        if !sessions.iter().any(|s| s.id == live.id) {
-            sessions.push(live);
+fn merge_sessions(mut sessions: Vec<AgentSession>, live: Vec<AgentSession>) -> Vec<AgentSession> {
+    for session in live {
+        if !sessions.iter().any(|s| s.id == session.id) {
+            sessions.push(session);
         }
     }
     sessions
+}
+
+/// 面板要看的完整会话表 = 落盘的 hook 会话 + 现场读到的 DSH / 本地库 / 历史会话。
+fn sessions_with_live(persisted: &[AgentSession], now: u64) -> Vec<AgentSession> {
+    let mut live = dsh_sessions(now);
+    live.extend(workbuddy_sessions());
+    live.extend(qoder_sessions());
+    live.extend(codex_history_sessions());
+    live.extend(claude_history_sessions());
+    merge_sessions(persisted.to_vec(), live)
 }
 
 /// 给 CLI 用的完整会话表（与面板同一份逻辑，避免出现第二个事实源）。
@@ -2506,6 +2784,7 @@ mod tests {
                 state: "unknown".into(),
                 updated_at: 9,
                 detail: None,
+                history: false,
             },
             AgentSession {
                 id: "b".into(),
@@ -2517,6 +2796,7 @@ mod tests {
                 state: "waiting".into(),
                 updated_at: 1,
                 detail: None,
+                history: false,
             },
             AgentSession {
                 id: "c".into(),
@@ -2528,6 +2808,7 @@ mod tests {
                 state: "working".into(),
                 updated_at: 5,
                 detail: None,
+                history: false,
             },
         ];
         sort_sessions(&mut list);
@@ -3084,6 +3365,7 @@ mod tests {
                 state: if i == 59 { "waiting" } else { "working" }.to_string(),
                 updated_at: (60 - i) as u64,
                 detail: None,
+                history: false,
             })
             .collect();
         let todo = waiting_sessions(&sessions);
@@ -3312,6 +3594,7 @@ mod tests {
             state: "working".into(),
             updated_at: 123,
             detail: Some("等待批准".into()),
+            history: false,
         };
         let value = serde_json::to_value(&session).unwrap();
         assert_keys(
@@ -3330,6 +3613,29 @@ mod tests {
         );
         assert_eq!(value["sessionId"], "1");
         assert_eq!(value["updatedAt"], 123);
+        assert!(value.get("history").is_none(), "非历史会话不输出 history");
+
+        let from_history = AgentSession {
+            history: true,
+            ..session.clone()
+        };
+        let value = serde_json::to_value(&from_history).unwrap();
+        assert_eq!(value["history"], true);
+        assert_keys(
+            &value,
+            &[
+                "id",
+                "source",
+                "agent",
+                "sessionId",
+                "title",
+                "cwd",
+                "state",
+                "updatedAt",
+                "detail",
+                "history",
+            ],
+        );
 
         let without_detail = AgentSession {
             detail: None,
@@ -3458,5 +3764,191 @@ mod tests {
         let (state, detail) = dsh_state_raw(&parsed, 2000, 3000);
         assert_eq!(state, "working");
         assert!(detail.is_none());
+    }
+
+    fn write_codex_history_db(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE threads (
+                id TEXT PRIMARY KEY, name TEXT, title TEXT, cwd TEXT, updated_at INTEGER,
+                updated_at_ms INTEGER, archived INTEGER, thread_source TEXT
+            );",
+        )
+        .unwrap();
+        for (id, name, title, cwd, at_ms, archived, kind) in [
+            (
+                "new",
+                Some("新标题"),
+                "first prompt",
+                "/w/new",
+                200_500i64,
+                0,
+                "user",
+            ),
+            ("legacy", None, "旧标题", "/w/legacy", 150_500, 0, ""),
+            ("empty", None, "", "/w/empty", 100_500, 0, "user"),
+            ("archived", Some("归档"), "x", "/w/a", 300_500, 1, "user"),
+            (
+                "subagent",
+                Some("子代理"),
+                "x",
+                "/w/s",
+                400_500,
+                0,
+                "subagent",
+            ),
+            ("voice", None, "语音", "/w/v", 500_500, 0, "voice_chat"),
+        ] {
+            conn.execute(
+                "INSERT INTO threads
+                    (id, name, title, cwd, updated_at, updated_at_ms, archived, thread_source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                rusqlite::params![id, name, title, cwd, at_ms / 1000, at_ms, archived, kind],
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn codex_历史会话过滤归档与子代理() {
+        let dir = tmpdir("codex-history");
+        let path = dir.join("state_5.sqlite");
+        write_codex_history_db(&path);
+        let list = codex_history_sessions_from_db(&path).unwrap();
+        let titles: Vec<&str> = list.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, vec!["新标题", "旧标题", "empty"]);
+        assert_eq!(list[0].id, "codex:new");
+        assert_eq!(list[0].agent, "Codex");
+        assert_eq!(list[0].updated_at, 200_500);
+        assert!(list.iter().all(|s| s.state == "unknown" && s.history));
+        assert!(list.iter().all(|s| s.detail.is_none()));
+    }
+
+    #[test]
+    fn codex_有多份_state_库时优先版本最大的() {
+        let dir = tmpdir("codex-state-pick");
+        for name in [
+            "state_4.sqlite",
+            "state_12.sqlite",
+            "state_x.sqlite",
+            "other.sqlite",
+        ] {
+            fs::write(dir.join(name), b"").unwrap();
+        }
+        assert_eq!(
+            codex_state_db_paths_in(&dir),
+            vec![dir.join("state_12.sqlite"), dir.join("state_4.sqlite")]
+        );
+    }
+
+    fn write_claude_history_jsonl(path: &Path, lines: &[Value]) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        let text = lines
+            .iter()
+            .map(|v| v.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(path, text).unwrap();
+    }
+
+    fn set_mtime_ms(path: &Path, ms: u64) {
+        let file = fs::File::open(path).unwrap();
+        file.set_modified(UNIX_EPOCH + Duration::from_millis(ms))
+            .unwrap();
+    }
+
+    #[test]
+    fn claude_历史会话读标题_cwd_并跳过子代理() {
+        let root = tmpdir("claude-history");
+        let projects = root.join("projects");
+        let session_dir = projects.join("-work-demo");
+        let summary = session_dir.join("aaa.jsonl");
+        let prompt = session_dir.join("bbb.jsonl");
+        let array = session_dir.join("ccc.jsonl");
+        let bad = session_dir.join("bad.jsonl");
+        let legacy_subagent = session_dir.join("agent-legacy.jsonl");
+        write_claude_history_jsonl(
+            &summary,
+            &[
+                json!({"type":"summary","summary":"总结标题"}),
+                json!({"type":"user","cwd":"/work/demo","message":{"role":"user","content":"原始提示"}}),
+            ],
+        );
+        write_claude_history_jsonl(
+            &prompt,
+            &[
+                Value::String("not json".into()),
+                json!({"type":"user","isSidechain":true,"cwd":"/work/prompt","message":{"role":"user","content":"旁路提示"}}),
+                json!({"type":"user","cwd":"/work/prompt","message":{"role":"user","content":"帮我修登录"}}),
+            ],
+        );
+        write_claude_history_jsonl(
+            &array,
+            &[
+                json!({"type":"user","cwd":"/work/arr","message":{"role":"user","content":[
+                    {"type":"tool_result","content":"ignored"},
+                    {"type":"text","text":"<system-reminder>别拿这个当标题</system-reminder>"},
+                    {"type":"text","text":"数组标题"}
+                ]}}),
+            ],
+        );
+        write_claude_history_jsonl(
+            &bad,
+            &[
+                json!({"type":"user","isMeta":true,"cwd":"/work/meta","message":{"content":"隐藏提示"}}),
+            ],
+        );
+        write_claude_history_jsonl(
+            &session_dir.join("subagents").join("agent-x.jsonl"),
+            &[json!({"type":"user","message":{"content":"子代理"},"cwd":"/work/sub"})],
+        );
+        write_claude_history_jsonl(
+            &legacy_subagent,
+            &[json!({"type":"user","message":{"content":"旧版子代理"},"cwd":"/work/legacy-sub"})],
+        );
+        set_mtime_ms(&summary, 1_000_500);
+        set_mtime_ms(&prompt, 1_000_400);
+        set_mtime_ms(&array, 1_000_300);
+        set_mtime_ms(&bad, 1_000_200);
+
+        let list = claude_history_sessions_in(&projects);
+        assert_eq!(list.len(), 4, "子代理目录里的会话不列");
+        let titles: Vec<&str> = list.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, vec!["总结标题", "帮我修登录", "数组标题", "meta"]);
+        assert_eq!(list[0].cwd, "/work/demo");
+        assert_eq!(list[0].id, "claude:aaa");
+        assert_eq!(list[0].agent, "Claude Code");
+        assert_eq!(list[0].updated_at, 1_000_500);
+        assert!(list.iter().all(|s| s.state == "unknown" && s.history));
+    }
+
+    #[test]
+    fn hook_会话优先于同_id_的历史会话() {
+        let hook = AgentSession {
+            id: "codex:same".into(),
+            source: "codex".into(),
+            agent: "Codex".into(),
+            session_id: "same".into(),
+            title: "实时标题".into(),
+            cwd: "/w".into(),
+            state: "working".into(),
+            updated_at: 10,
+            detail: None,
+            history: false,
+        };
+        let history = AgentSession {
+            id: "codex:same".into(),
+            title: "历史标题".into(),
+            state: "unknown".into(),
+            history: true,
+            ..hook.clone()
+        };
+        let merged = merge_sessions(vec![hook.clone()], vec![history]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].state, "working");
+        assert_eq!(merged[0].title, "实时标题");
+        assert!(!merged[0].history);
     }
 }

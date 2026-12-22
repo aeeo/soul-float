@@ -2,7 +2,7 @@
 
 > 配合 [`agent-integration-protocol.md`](agent-integration-protocol.md) 与 [`agents-contract.md`](agents-contract.md)。当前契约冻结：只观察、不启动/托管 Agent、不装工具级 hook、不监听端口。
 >
-> 2026-12-21 预研后，agentsview 判定 **no-go**：当前 13 家净新增只有 OpenCode，Qoder 换源会丢会话，无 daemon 时拿不到标题。下面已去掉 agentsview 的 L1 目标；L1 只保留现有自有读取。
+> 2026-12-21 预研后，agentsview 判定 **no-go**：当前 13 家净新增只有 OpenCode，Qoder 换源会丢会话，无 daemon 时拿不到标题。下面已去掉 agentsview 的 L1 目标；L1 只保留现有自有读取（含 Claude / Codex 的本地历史兜底）。
 
 ## 1. 总览：数据从哪来、怎么合并
 
@@ -10,7 +10,7 @@
 flowchart TD
   subgraph SRC["数据来源（只观察）"]
     W["L0 窗口层（自有）<br/>进程/窗口识别、切换、最小化、关闭"]
-    OWN["L1 自有读取<br/>DSH / WorkBuddy / WorkBuddy AI / Qoder<br/>只读，不装 hook"]
+    OWN["L1 自有读取<br/>DSH / WorkBuddy / WorkBuddy AI / Qoder<br/>+ Claude / Codex 历史兜底（unknown）<br/>只读，不装 hook"]
     REF["L2 规则参考<br/>Numbat / Open Island / Coucou / cmux<br/>只取回合边界 / 权限事件"]
     HOOK["L3 自有 hook<br/>Claude 7 个事件 / Codex 5 个事件 + 状态机"]
     CACHE["L3 自有缓存<br/>DSH projcache（五态）"]
