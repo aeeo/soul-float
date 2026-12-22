@@ -1025,7 +1025,11 @@ const calls = (page, cmd) => page.evaluate((c) => window.__calls.filter((x) => x
     text: document.querySelector('.tipbox').textContent,
   }));
   ok(leaving.cls.includes('leaving') && leaving.text === '最大', '提示窗口：先淡出（.leaving）再隐藏', leaving);
-  await page.waitForTimeout(180);
+  await page.waitForFunction(
+    () => document.querySelector('.tipbox').textContent === '',
+    null,
+    { timeout: 2000 },
+  ).catch(() => {});
   ok(await page.evaluate(() => document.querySelector('.tipbox').textContent === ''),
     '提示窗口：淡出后清空内容', null);
   ok(errs.length === 0, '提示窗口：没有脚本报错', errs);
