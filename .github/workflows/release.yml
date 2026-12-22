@@ -21,6 +21,8 @@ concurrency:
 jobs:
   test:
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
     permissions:
       contents: read
 
@@ -140,11 +142,15 @@ jobs:
       - name: Publish release
         run: |
           set -euo pipefail
-          FILES="dist/SoulFloat-${VERSION}-universal.zip dist/SoulFloat-${VERSION}-universal.dmg dist/SHA256SUMS"
+          FILES=(
+            "dist/SoulFloat-${VERSION}-universal.zip"
+            "dist/SoulFloat-${VERSION}-universal.dmg"
+            "dist/SHA256SUMS"
+          )
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber
+            gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" $FILES \
+            gh release create "$TAG" "${FILES[@]}" \
               --title "SoulFloat ${VERSION}" \
               --notes-file build/release-notes.md \
               --verify-tag

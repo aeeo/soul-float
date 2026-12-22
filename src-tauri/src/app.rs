@@ -241,7 +241,7 @@ fn make_overlay(window: &tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
         if let Ok(ns) = window.ns_window() {
-            platform::style_overlay(ns as *mut std::ffi::c_void);
+            unsafe { platform::style_overlay(ns) };
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -281,7 +281,7 @@ fn place_strip(w: &tauri::WebviewWindow, r: &Rect) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let ns = w.ns_window().map_err(|e| e.to_string())?;
-        platform::macos::place_strip(ns.cast(), r);
+        unsafe { platform::macos::place_strip(ns.cast(), r) };
         Ok(())
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

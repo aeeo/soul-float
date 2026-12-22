@@ -423,10 +423,14 @@ pub fn usable_area(scale: f64) -> crate::core::Rect {
 }
 
 /// 把原生窗口设成悬浮层（置顶、跟随所有桌面、不因失活隐藏）。
-pub fn style_overlay(ns_window: *mut std::ffi::c_void) {
+///
+/// # Safety
+///
+/// `ns_window` 必须是有效的窗口指针，且只在主线程调用。
+pub unsafe fn style_overlay(ns_window: *mut std::ffi::c_void) {
     #[cfg(target_os = "macos")]
     {
-        macos::style_overlay(ns_window)
+        unsafe { macos::style_overlay(ns_window) }
     }
     #[cfg(not(target_os = "macos"))]
     {

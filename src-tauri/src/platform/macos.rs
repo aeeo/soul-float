@@ -326,7 +326,7 @@ unsafe fn read_frame(win: *const c_void) -> Option<CGRect> {
 unsafe fn is_fullscreen(win: *const c_void) -> bool {
     match copy_attr(win, "AXFullScreen") {
         Ok(v) => {
-            let yes = v as *const c_void == kCFBooleanTrue;
+            let yes = std::ptr::eq(v, kCFBooleanTrue);
             CFRelease(v);
             yes
         }
@@ -631,12 +631,17 @@ fn sel(name: &std::ffi::CStr) -> *mut c_void {
 /// - `sendEvent:` 只在 `isMovableByWindowBackground` 为真时用来拖窗，悬浮层不是可拖背景，无影响；
 /// - `canBecomeMainWindow` 从「可成为主窗口」变成 NSPanel 的 NO，正是我们要的（点条不抢焦点）；
 /// - `canBecomeKeyWindow` 两边都是 YES，不变。
+///
 /// `TaoWindow` 唯一的 ivar 是 `WindowState`，换类后没有任何代码再读它，不会越界。
 /// 升级 tao 时要重新核对这三条。
 ///
 /// **必须在主线程调用**：这里直接发 `setStyleMask:`，tao 明确要求改完再把 contentView 设为
 /// first responder，否则按键投递会坏到下次点击为止（它的 `util::set_style_mask` 就是这么做的）。
-pub fn style_overlay(ns: *mut c_void) {
+///
+/// # Safety
+///
+/// `ns` 必须是有效的 NSWindow 指针，且只在主线程调用。
+pub unsafe fn style_overlay(ns: *mut c_void) {
     unsafe {
         let panel = objc_getClass(c"NSPanel".as_ptr());
         if !panel.is_null() {
@@ -794,7 +799,7 @@ extern "C" {
 unsafe fn is_minimized(win: *const c_void) -> bool {
     match copy_attr(win, "AXMinimized") {
         Ok(v) => {
-            let yes = v as *const c_void == kCFBooleanTrue;
+            let yes = std::ptr::eq(v, kCFBooleanTrue);
             CFRelease(v);
             yes
         }
@@ -2022,106 +2027,12 @@ pub fn close_window_by_id(id: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn 键码表覆盖全部键盘与编辑动作() {
-        // 这些动作必须能落到键码上，否则就是「按钮点了没反应」
-        for id in [
-            "switch",
-            "prevWin",
-            "desktop",
-            "quitApp",
-            "lock",
-            "logout",
-            "screenshot",
-            "record",
-            "brightUp",
-            "brightDown",
-            "play",
-            "next",
-            "prev",
-            "copy",
-            "paste",
-            "cut",
-            "undo",
-            "redo",
-            "selectAll",
-            "save",
-            "find",
-            "print",
-            "back",
-            "forward2",
-            "refresh",
-            "newTab",
-            "closeTab",
-            "prevTab",
-            "nextTab",
-            "address",
-            "esc",
-            "enter",
-            "tab",
-            "backspace",
-            "delete",
-            "space",
-            "up",
-            "down",
-            "left",
-            "right",
-            "home",
-            "end",
-            "pgUp",
-            "pgDn",
-            "f5",
-            "f11",
-        ] {
-            assert!(!UNSUPPORTED.contains(&id), "{id} 不该在不支持列表里");
-        }
-    }
-
-    #[test]
-    fn 不支持的动作必须明确拒绝() {
-        for id in UNSUPPORTED {
-            let err = run(id, None).unwrap_err();
-            assert!(err.contains("不支持"), "{id} 应明确拒绝，实际：{err}");
-        }
-    }
-
-    #[test]
-    fn 权限判断不崩溃() {
-        let p = permission();
-        assert!(p.granted || !p.hint.is_empty(), "没权限必须给出提示");
-    }
-
-    #[test]
-    fn 长文本按上限分片且不劈开代理对() {
-        // 15 个 ASCII 让 emoji 的高代理正好落在第一片的末位（end=16），
-        // 不把片尾退回一格就会劈开代理对，String::from_utf16 会直接失败
-        let text = "a".repeat(15) + "😀" + &"b".repeat(40);
-        let units: Vec<u16> = text.encode_utf16().collect();
-        let chunks = text_chunks(&units);
-        assert!(chunks
-            .iter()
-            .all(|c| !c.is_empty() && c.len() <= TEXT_CHUNK));
-        assert_eq!(chunks[0].len(), 15, "高代理不能落在片尾");
-        let joined: Vec<u16> = chunks.iter().flat_map(|c| c.iter().copied()).collect();
-        assert_eq!(joined, units, "分片后拼回来必须和原文一致");
-        for c in &chunks {
-            assert!(String::from_utf16(c).is_ok(), "分片不能把代理对劈成两半");
-        }
-    }
-
-    #[test]
-    fn 空文本不产生分片() {
-        assert!(text_chunks(&[]).is_empty());
-        assert_eq!(text_chunks(&[b'x' as u16]).len(), 1);
-    }
-}
-
-// 在主线程以一个 NSWindow frame 同时提交新原点和尺寸。
-pub fn place_strip(ns: *mut c_void, r: &crate::core::Rect) {
+/// 在主线程以一个 NSWindow frame 同时提交新原点和尺寸。
+///
+/// # Safety
+///
+/// `ns` 必须是有效的 NSWindow 指针，且只在主线程调用。
+pub unsafe fn place_strip(ns: *mut c_void, r: &crate::core::Rect) {
     #[allow(clashing_extern_declarations)]
     extern "C" {
         #[link_name = "objc_msgSend"]
@@ -2146,6 +2057,7 @@ pub fn place_strip(ns: *mut c_void, r: &crate::core::Rect) {
 // Read installed application icons on the AppKit thread, using the same
 // NSWorkspace as the foreground application lookup. No shell or remote URLs.
 unsafe fn mac_app_path(ws: *mut c_void, name: &str) -> *mut c_void {
+    #[allow(clashing_extern_declarations)]
     extern "C" {
         #[link_name = "objc_msgSend"]
         fn object_arg(obj: *mut c_void, cmd: *mut c_void, arg: *mut c_void) -> *mut c_void;
@@ -2163,10 +2075,6 @@ unsafe fn mac_app_path(ws: *mut c_void, name: &str) -> *mut c_void {
 
 /// 已安装的 Agent 应用（按目录顺序返回）。
 pub fn installed_agent_keys() -> Vec<&'static str> {
-    extern "C" {
-        #[link_name = "objc_msgSend"]
-        fn object_arg(obj: *mut c_void, cmd: *mut c_void, arg: *mut c_void) -> *mut c_void;
-    }
     let _pool = autorelease_pool();
     let mut out = Vec::new();
     unsafe {
@@ -2266,6 +2174,7 @@ fn running_agent_pid(source: &str) -> Option<i32> {
 
 pub fn agent_icons() -> std::collections::BTreeMap<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
+    #[allow(clashing_extern_declarations)]
     extern "C" {
         #[link_name = "objc_msgSend"]
         fn object_arg(obj: *mut c_void, cmd: *mut c_void, arg: *mut c_void) -> *mut c_void;
@@ -2319,4 +2228,102 @@ pub fn agent_icons() -> std::collections::BTreeMap<String, String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 键码表覆盖全部键盘与编辑动作() {
+        // 这些动作必须能落到键码上，否则就是「按钮点了没反应」
+        for id in [
+            "switch",
+            "prevWin",
+            "desktop",
+            "quitApp",
+            "lock",
+            "logout",
+            "screenshot",
+            "record",
+            "brightUp",
+            "brightDown",
+            "play",
+            "next",
+            "prev",
+            "copy",
+            "paste",
+            "cut",
+            "undo",
+            "redo",
+            "selectAll",
+            "save",
+            "find",
+            "print",
+            "back",
+            "forward2",
+            "refresh",
+            "newTab",
+            "closeTab",
+            "prevTab",
+            "nextTab",
+            "address",
+            "esc",
+            "enter",
+            "tab",
+            "backspace",
+            "delete",
+            "space",
+            "up",
+            "down",
+            "left",
+            "right",
+            "home",
+            "end",
+            "pgUp",
+            "pgDn",
+            "f5",
+            "f11",
+        ] {
+            assert!(!UNSUPPORTED.contains(&id), "{id} 不该在不支持列表里");
+        }
+    }
+
+    #[test]
+    fn 不支持的动作必须明确拒绝() {
+        for id in UNSUPPORTED {
+            let err = run(id, None).unwrap_err();
+            assert!(err.contains("不支持"), "{id} 应明确拒绝，实际：{err}");
+        }
+    }
+
+    #[test]
+    fn 权限判断不崩溃() {
+        let p = permission();
+        assert!(p.granted || !p.hint.is_empty(), "没权限必须给出提示");
+    }
+
+    #[test]
+    fn 长文本按上限分片且不劈开代理对() {
+        // 15 个 ASCII 让 emoji 的高代理正好落在第一片的末位（end=16），
+        // 不把片尾退回一格就会劈开代理对，String::from_utf16 会直接失败
+        let text = "a".repeat(15) + "😀" + &"b".repeat(40);
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let chunks = text_chunks(&units);
+        assert!(chunks
+            .iter()
+            .all(|c| !c.is_empty() && c.len() <= TEXT_CHUNK));
+        assert_eq!(chunks[0].len(), 15, "高代理不能落在片尾");
+        let joined: Vec<u16> = chunks.iter().flat_map(|c| c.iter().copied()).collect();
+        assert_eq!(joined, units, "分片后拼回来必须和原文一致");
+        for c in &chunks {
+            assert!(String::from_utf16(c).is_ok(), "分片不能把代理对劈成两半");
+        }
+    }
+
+    #[test]
+    fn 空文本不产生分片() {
+        assert!(text_chunks(&[]).is_empty());
+        assert_eq!(text_chunks(&[b'x' as u16]).len(), 1);
+    }
 }
