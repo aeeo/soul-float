@@ -26,7 +26,7 @@ const CANDIDATES = [
 if (process.platform === 'win32') CANDIDATES.push(...CANDIDATES.map((p) => `${p}.exe`));
 const BIN = process.env.SOULFLOAT_BIN || CANDIDATES.find((p) => fs.existsSync(p));
 
-const SERVER = { name: 'soul-float', version: '0.1.1' };
+const SERVER = { name: 'soul-float', version: '0.1.2' };
 const INSTRUCTIONS =
   'SoulFloat 是固定在屏幕右侧的一条快捷条：常用快捷键与动作一键直达，宽度可拖（1–5 列），其他窗口最大化时自动避让。' +
   '这里能查它的状态、动作目录和配置，能改配置，也能执行单个动作。' +

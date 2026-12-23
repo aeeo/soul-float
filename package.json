@@ -1,7 +1,7 @@
 {
   "name": "soul-float",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "桌面右侧贴边快捷条：常用快捷键、窗口动作与 Agent 会话一键直达",
   "license": "AGPL-3.0-only",
   "repository": {
