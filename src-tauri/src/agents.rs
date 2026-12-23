@@ -3854,7 +3854,8 @@ mod tests {
     }
 
     fn set_mtime_ms(path: &Path, ms: u64) {
-        let file = fs::File::open(path).unwrap();
+        // Windows 上 File::open 只有读权限，set_modified 会 PermissionDenied；用写句柄。
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
         file.set_modified(UNIX_EPOCH + Duration::from_millis(ms))
             .unwrap();
     }
