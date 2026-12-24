@@ -340,6 +340,7 @@ body[data-role="settings"] { user-select: text; -webkit-user-select: text; }
   font-size: 12.5px; cursor: pointer; transition: color .18s ease, transform .1s ease;
 }
 .seg button.on { color: var(--accent); font-weight: 600; }
+.appearance-look .seg button.on { color: var(--accent); font-weight: 600; }
 .plain {
   border: 1px solid var(--line); background: var(--card); color: var(--text);
   border-radius: 9px; padding: 6px 12px; cursor: pointer; font-size: 13px;

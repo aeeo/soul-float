@@ -1894,7 +1894,7 @@ async function renderSettings() {
     controls.auto_hint = () => {
       autoHint.textContent = cfg.mode === 'touch' ? '轻点屏幕右缘展开' : '将指针移到屏幕右缘展开';
     };
-    const look = el('div', { className: 'card appearance' }, [
+    const look = el('div', { className: 'card appearance appearance-look' }, [
       el('h2', { text: '外观' }),
       choice('主题', 'theme', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]),
       choice('显示名称', 'show_names', [[true, '开启'], [false, '关闭']], cfg.show_names ?? (cfg.mode === 'touch')),
