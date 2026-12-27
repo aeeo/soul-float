@@ -433,6 +433,10 @@ fn emit_state(app: &AppHandle, inner: &Inner) {
 
 /// 把最新的 Agents 视图推给面板；内容没变就不推。
 fn push_agents(app: &AppHandle, view: crate::agents::AgentsView) {
+    // 后台轮询的快照可能排在清理或重新启用后的刷新之后才到达主线程。
+    if view.disabled != crate::agents::disabled() {
+        return;
+    }
     let text = serde_json::to_string(&view).unwrap_or_default();
     {
         let state = app.state::<Shared>();

@@ -2264,23 +2264,28 @@ fn claude_history_from_file(path: &Path) -> Result<Vec<AgentSession>, String> {
     let mut summary: Option<String> = None;
     let mut prompt: Option<String> = None;
     let mut cwd = String::new();
-    for (i, line) in reader.lines().enumerate() {
-        if i >= CLAUDE_HISTORY_LINES {
-            break;
-        }
-        let Ok(line) = line else { break };
+    let mut has_record = false;
+    for line in reader.lines().take(CLAUDE_HISTORY_LINES) {
+        let line = line.map_err(|e| e.to_string())?;
         if line.trim().is_empty() {
             continue;
         }
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
+        let Some(kind) = v.get("type").and_then(Value::as_str) else {
+            continue;
+        };
+        if !matches!(kind, "summary" | "user" | "assistant" | "system") {
+            continue;
+        }
+        has_record = true;
         if cwd.is_empty() {
             if let Some(c) = v.get("cwd").and_then(Value::as_str) {
                 cwd = c.trim().to_string();
             }
         }
-        match v.get("type").and_then(Value::as_str).unwrap_or("") {
+        match kind {
             "summary" => {
                 if summary.is_none() {
                     summary = v
@@ -2308,6 +2313,9 @@ fn claude_history_from_file(path: &Path) -> Result<Vec<AgentSession>, String> {
             }
             _ => {}
         }
+    }
+    if !has_record {
+        return Ok(Vec::new());
     }
     let (updated, _) = file_stamp(path);
     let title = summary
@@ -2425,7 +2433,8 @@ pub struct AgentsView {
 pub fn view() -> AgentsView {
     let agents = agents_path();
     let file = read_agents(&agents);
-    let all = sessions_with_live(&file.sessions, now_ms());
+    let disabled = disabled();
+    let all = sessions_with_live(&file.sessions, now_ms(), disabled);
     let todo_sessions = waiting_sessions(&all);
     let sessions = finalize_sessions(all);
     AgentsView {
@@ -2436,7 +2445,7 @@ pub fn view() -> AgentsView {
         sessions,
         todo_sessions,
         installed: SOURCES.iter().map(|s| installed_for(s)).collect(),
-        disabled: disabled(),
+        disabled,
         store_available: local_store_available(),
     }
 }
@@ -2453,19 +2462,46 @@ fn merge_sessions(mut sessions: Vec<AgentSession>, live: Vec<AgentSession>) -> V
 }
 
 /// 面板要看的完整会话表 = 落盘的 hook 会话 + 现场读到的 DSH / 本地库 / 历史会话。
-fn sessions_with_live(persisted: &[AgentSession], now: u64) -> Vec<AgentSession> {
+fn sessions_with_live(persisted: &[AgentSession], now: u64, disabled: bool) -> Vec<AgentSession> {
     let mut live = dsh_sessions(now);
     live.extend(workbuddy_sessions());
     live.extend(qoder_sessions());
-    live.extend(codex_history_sessions());
-    live.extend(claude_history_sessions());
+    // 彻底清理后不再访问两个 hook 宿主的历史；仅移除 hook 不影响只读历史。
+    if disabled {
+        return live;
+    }
+    let Some(history) = read_history_while_enabled(
+        self::disabled,
+        codex_history_sessions,
+        claude_history_sessions,
+    ) else {
+        return live;
+    };
+    live.extend(history);
     merge_sessions(persisted.to_vec(), live)
+}
+
+// 轮询期间可能从面板或 CLI 彻底清理。每次访问前重查，清理时丢弃整批旧结果。
+fn read_history_while_enabled(
+    is_disabled: impl Fn() -> bool,
+    codex: impl FnOnce() -> Vec<AgentSession>,
+    claude: impl FnOnce() -> Vec<AgentSession>,
+) -> Option<Vec<AgentSession>> {
+    if is_disabled() {
+        return None;
+    }
+    let mut rows = codex();
+    if is_disabled() {
+        return None;
+    }
+    rows.extend(claude());
+    (!is_disabled()).then_some(rows)
 }
 
 /// 给 CLI 用的完整会话表（与面板同一份逻辑，避免出现第二个事实源）。
 pub fn sessions() -> Vec<AgentSession> {
     let file = read_agents(&agents_path());
-    finalize_sessions(sessions_with_live(&file.sessions, now_ms()))
+    finalize_sessions(sessions_with_live(&file.sessions, now_ms(), disabled()))
 }
 
 /// 按 id 找会话：与面板同一份合并表（含现场读到的 DSH 会话），
@@ -3858,6 +3894,40 @@ mod tests {
         let file = fs::OpenOptions::new().write(true).open(path).unwrap();
         file.set_modified(UNIX_EPOCH + Duration::from_millis(ms))
             .unwrap();
+    }
+
+    #[test]
+    fn clean_during_poll_discards_history_and_skips_remaining_reads() {
+        let cleaned = std::cell::Cell::new(false);
+        let result = read_history_while_enabled(
+            || cleaned.get(),
+            || {
+                cleaned.set(true);
+                Vec::new()
+            },
+            || panic!("清理后不能继续读取 Claude"),
+        );
+        assert!(result.is_none());
+        assert!(read_history_while_enabled(
+            || cleaned.get(),
+            || panic!("清理后不能开始读取 Codex"),
+            || panic!("清理后不能开始读取 Claude"),
+        ).is_none());
+    }
+
+    #[test]
+    fn claude_无效历史不生成会话且坏行不影响后续记录() {
+        let path = tmpdir("claude-invalid").join("broken.jsonl");
+        fs::write(&path, "not json\n{}\nnull\n").unwrap();
+        assert!(claude_history_from_file(&path).unwrap().is_empty());
+        fs::write(&path, [0xff]).unwrap();
+        assert!(claude_history_from_file(&path).is_err());
+        let record = json!({"type":"user","message":{"content":"有效提示"}});
+        fs::write(&path, format!("not json\n{record}")).unwrap();
+        assert_eq!(claude_history_from_file(&path).unwrap()[0].title, "有效提示");
+        let prefix = "\n".repeat(CLAUDE_HISTORY_LINES);
+        fs::write(&path, format!("{prefix}{record}")).unwrap();
+        assert!(claude_history_from_file(&path).unwrap().is_empty());
     }
 
     #[test]

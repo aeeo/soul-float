@@ -100,7 +100,7 @@ SoulFloat 需要「辅助功能」权限来做这些事：执行按键类动作�
 
 **撤回方式**（任选其一）：
 
-- 设置 → Agent →「Agents 接入」：点「移除 hook」只撤掉我们写入的条目（已采集的会话保留）；点「彻底清理…」两次确认后还会删除备份、`agents.json`、事件目录与安装记录。两者都会留下标记，App 下次启动不会再自动装回去。
+- 设置 → Agent →「Agents 接入」：点「移除 hook」只撤掉我们写入的条目（已采集的会话保留）；点「彻底清理…」两次确认后还会删除备份、`agents.json`、事件目录与安装记录。两者都会留下标记，App 下次启动不会再自动装回去。彻底清理还会停止读取和显示 Claude Code / Codex 的本地历史，重新接入后恢复。宿主的历史文件会保留。
 - 命令行：`soul-float --agents-uninstall`（两个来源；只撤一个用 `--agents-uninstall claude` 或 `--agents-uninstall codex`）；`soul-float --agents-clean` 彻底清理全部来源的 hook、备份与采集数据。
 - 手动：从两个配置文件里删掉命令包含 `--agents-event` 的 hook 条目，再删除状态目录里的 `agents.json`、`agents/`、`install.json`。手动删完条目后 App 下次启动会以为没装过而重新写入，所以要先运行 `soul-float --agents-uninstall`，或手动在状态目录里创建 `agents.off`。
 

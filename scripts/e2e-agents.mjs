@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -419,6 +420,23 @@ fs.rmSync(claude, { force: true });
 r = report('--agents-install');
 ok(r.code === 0 && r.body.ok === true, '清理前新建安装 ok', r.body);
 ok(fs.existsSync(claude), '新建的 claude 配置存在');
+// 在隔离目录预置两份宿主历史，核对清理、重新接入都不删除宿主数据。
+const transcript = path.join(claudeDir, 'projects', 'demo', 'old.jsonl');
+fs.mkdirSync(path.dirname(transcript), { recursive: true });
+fs.writeFileSync(transcript, JSON.stringify({ type: 'user', message: { content: '历史提示' } }));
+const db = new DatabaseSync(path.join(codexDir, 'state_5.sqlite'));
+db.exec("CREATE TABLE threads (id, name, title, cwd, updated_at_ms, updated_at, archived, thread_source);"
+  + "INSERT INTO threads VALUES ('old', '', '历史标题', '', 1000, 1, 0, 'user')");
+db.close();
+function checkHistory(enabled, label) {
+  const result = report('--agents-sessions');
+  const rows = result.body.data;
+  const ids = Array.isArray(rows) && rows.filter(row => row.history).map(row => row.id).sort();
+  ok(result.code === 0 && result.body.ok && JSON.stringify(ids) === JSON.stringify(
+    enabled ? ['claude:old', 'codex:old'] : [],
+  ), label, result.body);
+}
+checkHistory(true, '清理前显示两个宿主的历史');
 r = report('--agents-clean');
 ok(r.code === 0 && r.body.ok === true, '清理 ok', r.body);
 ok(
@@ -441,6 +459,7 @@ ok(filesUnder(home, (file) => file.endsWith('.bak')).length === 0, '备份都删
 r = report('--agents-status');
 st = r.body.data || {};
 ok(st.disabled === true, '清理后 status 报 disabled', st);
+checkHistory(false, '彻底清理后两个宿主的历史都不再显示');
 ok(
   (st.installed || []).every((item) => !(item.events || []).length),
   '清理后 status 报没有我们的 hook',
@@ -451,6 +470,7 @@ ok(r.code === 0 && r.body.ok === true, '清理后能重新安装', r.body);
 r = report('--agents-status');
 st = r.body.data || {};
 ok(st.disabled === false, '重新安装后 disabled 复位', st);
+checkHistory(true, '重新启用后两份宿主历史仍在且恢复显示');
 ok(fs.existsSync(claude), '重新安装后 claude 配置又有了');
 
 // 15. 空 stdin / 非 JSON：脚本不许挂、不许报错
