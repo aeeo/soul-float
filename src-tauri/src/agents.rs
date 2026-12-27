@@ -3912,7 +3912,8 @@ mod tests {
             || cleaned.get(),
             || panic!("清理后不能开始读取 Codex"),
             || panic!("清理后不能开始读取 Claude"),
-        ).is_none());
+        )
+        .is_none());
     }
 
     #[test]
@@ -3924,7 +3925,10 @@ mod tests {
         assert!(claude_history_from_file(&path).is_err());
         let record = json!({"type":"user","message":{"content":"有效提示"}});
         fs::write(&path, format!("not json\n{record}")).unwrap();
-        assert_eq!(claude_history_from_file(&path).unwrap()[0].title, "有效提示");
+        assert_eq!(
+            claude_history_from_file(&path).unwrap()[0].title,
+            "有效提示"
+        );
         let prefix = "\n".repeat(CLAUDE_HISTORY_LINES);
         fs::write(&path, format!("{prefix}{record}")).unwrap();
         assert!(claude_history_from_file(&path).unwrap().is_empty());
